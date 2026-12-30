@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>막차 지도 · 공연 끝나고, 집까지</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="description" content="수도권 큰 공연장에서 공연이 끝난 뒤 전국 시·군으로 가는 버스·열차·지하철 귀가 순서를 알려드려요.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="공연 끝나고, 집까지">
+<meta property="og:description" content="수도권 공연장에서 전국 시·군까지, 막차 시각과 가는 순서">
+<meta property="og:image" content="https://lethegod.github.io/last-train-map/og.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  /* 톤: 흰 바탕, 테두리 대신 여백, 둥근 칸, 먹색. 주황은 일어날 시각과 고른 도시에만 쓴다 */
+  :root { --page: #EFEFEF; --bg: #FBFBFB; --raise: #FFFFFF; --line: #E2E2E2; --edge: #C6C6C6; --field: #8C8C8C;
+          --ink: #151515; --sub: #5A5A5A; --amber: #D63C01; --bad: #A33000; --ease: cubic-bezier(.2,.8,.2,1);
+          --head: "Wanted Sans Variable", "Wanted Sans", "Pretendard Variable", Pretendard, system-ui, sans-serif;
+          --lift: 0 2px 10px rgba(0,0,0,.08); --side: 460px; }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; color: var(--ink); background: var(--bg);
+               font-family: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+               font-variant-numeric: tabular-nums; overflow-x: hidden; overflow-x: clip; word-break: keep-all; overflow-wrap: anywhere;
+               scrollbar-color: var(--edge) transparent; caret-color: var(--amber); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--ink); color: var(--bg); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  [tabindex="-1"]:focus { outline: none; }   /* 단계가 바뀔 때 제목으로 옮긴 초점은 읽기 도구용 */
+  a { color: var(--ink); text-underline-offset: 3px; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+  /* ---------- 지도 ---------- */
+  .mapbox { position: relative; }
+  .map { position: relative; height: clamp(170px, 29vh, 250px); overflow: hidden; transition: height .45s var(--ease); }
+  .map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  .map.dragging canvas { cursor: grabbing; }
+  .nogl { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--sub); }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  .lab { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 10px; background: var(--raise); box-shadow: var(--lift); color: var(--ink);
+         font-size: 14px; font-weight: 700; line-height: 1.4; white-space: nowrap; pointer-events: none; }
+  .lab small { display: none; font-size: 12px; font-weight: 500; color: var(--sub); }
+  .lab.open { background: var(--ink); color: var(--bg); z-index: 3; }
+  .lab.open small { display: block; color: #D0D0D0; }
+  .pin { position: absolute; left: 0; top: 0; width: 28px; height: 28px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 2; }
+  .pin::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; }   /* 누르는 범위 44px 이상 */
+  .pin svg { width: 16px; height: 16px; }
+  .pin-dome { background: var(--ink); color: var(--raise); border: 2px solid var(--raise); }
+  .pin-city { background: var(--raise); color: var(--ink); border: 2px solid var(--ink); }
+  .veh { position: absolute; left: 0; top: 0; pointer-events: none; }   /* 장식용 탈것: 도착지 핀과 같은 흰 원 */
+  .veh svg { display: block; width: 24px; height: 24px; }
+  .round { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--raise); box-shadow: var(--lift); display: grid; place-items: center; transition: background-color .2s, color .2s; }
+  .round svg, .mapBtns svg, .arrow { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .mapBtns { position: absolute; z-index: 4; display: flex; padding: 0 4px; border-radius: 22px; background: var(--raise); box-shadow: var(--lift); }
+  .mapBtns button { min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; font-size: 14px; font-weight: 600; display: grid; place-items: center; transition: background-color .2s, color .2s; }
+  .mapBtns .wide { width: 124px; }
+  .mapBtns button:disabled { color: #A8A8A8; cursor: default; }
+
+  /* ---------- 위 단추 줄 ---------- */
+  .top { z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 64px; padding: 10px 16px; }
+  .top h1 { margin: 0 auto 0 4px; font: 800 20px/1.2 var(--head); letter-spacing: -.02em; }
+  .bar { margin: 0 auto; font-size: 16px; font-weight: 600; text-align: center; }
+  .bar i { font: 800 19px/1 var(--head); color: var(--amber); }
+  .wrap[data-step="1"] #back, .wrap[data-step="1"] #share, .wrap[data-step="2"] #share, .wrap:not([data-step="1"]) .top h1, .wrap:not([data-step="4"]) .bar { display: none; }
+  .wrap:not([data-step="1"]) #share { margin-left: auto; }
+
+  /* ---------- 안내 칸 ---------- */
+  .panel { position: relative; z-index: 1; display: flex; flex-direction: column; padding: 0 20px 28px; }
+  /* 단계마다 볼 것만 남긴다. 3과 4는 넓은 화면에서 한 번에 보인다 */
+  .wrap:not([data-step="1"]) #showField, .wrap:not([data-step="2"]) #dates, .wrap:not([data-step="2"]) #destField,
+  .wrap[data-step="1"] #result, .wrap[data-step="2"]:not(.closed) #result { display: none; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  legend, .h { float: left; width: 100%; padding: 0; margin: 0 0 6px; font: 800 27px/1.25 var(--head); letter-spacing: -.025em; text-wrap: balance; }
+  fieldset > :not(legend) { clear: both; }
+  .h { float: none; }
+  .sub { color: var(--sub); margin: 0 0 14px; font-size: 15px; line-height: 1.5; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+  .chip { min-height: 44px; padding: 0 15px; border: 0; border-radius: 22px; background: var(--page); font-size: 15px; font-weight: 600; white-space: nowrap; transition: background-color .2s, color .2s, box-shadow .2s; }
+  .pills .chip { color: var(--sub); }
+  .pills .chip[aria-pressed="true"], .dates .chip[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .search { position: relative; margin: 4px 0 12px; }
+  .search svg { position: absolute; left: 21px; top: 20px; width: 24px; height: 24px; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
+  .search input { width: 100%; height: 64px; padding: 0 20px 0 57px; border: 1.5px solid var(--ink); border-radius: 32px; background: var(--raise); box-shadow: 0 8px 24px rgba(0,0,0,.09); font-size: 19px; font-weight: 600; appearance: none; -webkit-appearance: none; }
+  .search input::placeholder { color: var(--sub); font-weight: 500; }
+  .search input:focus-visible { outline-offset: -1px; }
+  .search input::-webkit-search-cancel-button { -webkit-appearance: none; width: 24px; height: 24px; cursor: pointer; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A5A5A' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='m7 7 10 10M17 7 7 17'/%3E%3C/svg%3E"); }
+  #moreShows { margin: 10px 0 0; }
+  .field { width: 100%; min-height: 50px; padding: 0 18px; margin: 0 0 8px; border: 1px solid var(--field); border-radius: 25px; background: var(--raise); font-size: 16px; }
+  .field::placeholder { color: var(--sub); }
+  select.field { margin: 0; padding-right: 42px; border-radius: 19px; appearance: none; -webkit-appearance: none;
+    background: var(--raise) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23151515' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 18px center/12px 8px; }
+
+  .row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 13px; align-items: center; width: 100%; min-height: 72px; padding: 9px 0; border: 0; border-radius: 16px; background: none; text-align: left; }
+  .tile { display: grid; place-content: center; height: 52px; border-radius: 15px; background: var(--ink); color: var(--raise); text-align: center; font: 800 16px/1 var(--head); transition: transform .25s var(--ease); }
+  .tile small { margin-top: 6px; font: 500 12px/1 "Pretendard Variable", sans-serif; color: #D0D0D0; }
+  .row b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 16px; font-weight: 700; line-height: 1.35; }
+  .row span > span { display: block; margin-top: 2px; font-size: 14px; line-height: 1.35; color: var(--sub); }
+  .row > .at { font: 700 16px/1 var(--head); }
+
+  .tray { margin: 0 0 24px; padding: 5px; border-radius: 24px; background: var(--page); }
+  .in { padding: 14px 16px; border-radius: 19px; background: var(--raise); box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+  .picked { margin: 0; padding: 10px 14px 11px; font-weight: 700; line-height: 1.4; } .picked small { display: block; color: var(--sub); font-size: 14px; font-weight: 400; }
+  .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; padding: 6px; }
+  .dates .chip { padding: 0 6px; border-radius: 14px; background: none; } .dates .chip small { margin-left: 5px; font-size: 14px; font-weight: 500; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .grid4 .chip { min-height: 46px; padding: 0 2px; border-radius: 16px; }
+  #sidoList { padding-top: 8px; }
+  #sidoList .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  /* 시·도 단추가 커지면서 그 안의 시·군이 펼쳐진다 */
+  #cityBox { scroll-margin-bottom: 0; margin-top: 8px; padding: 4px 14px 14px; border-radius: 26px; background: var(--ink); color: var(--bg); transform-origin: 0 0; }
+  .cityHead { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 4px; font: 800 21px/1.2 var(--head); }
+  .cityHead button { min-height: 44px; padding: 0 0 0 12px; border: 0; background: none; font: 500 15px/1.2 "Pretendard Variable", sans-serif; text-decoration: underline; text-underline-offset: 4px; }
+  #cityBox .chip { color: var(--ink); background: var(--raise); }
+  #cityBox .chip[aria-pressed="true"] { background: var(--amber); color: var(--raise); }
+  #cityBox :focus-visible { outline-color: var(--raise); }
+
+  /* ---------- 결과 ---------- */
+  .sign { text-align: center; }
+  .lead { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+  .big { display: flex; flex-direction: column; align-items: center; margin: 6px 0 0; font: 800 24px/1.3 var(--head); letter-spacing: -.02em; }
+  .bigT { display: block; font-size: 88px; line-height: 1.02; letter-spacing: -.04em; font-variant-numeric: normal; color: var(--amber); }
+  .bus .big { margin-bottom: 8px; }
+  .sign .bus { margin: 6px 0 0; font-size: 16px; line-height: 1.5; text-wrap: balance; }
+  .tight, .holi { display: inline-block; margin: 10px 0 0; padding: 8px 14px; border-radius: 14px; font-size: 15px; font-weight: 600; line-height: 1.45; text-wrap: balance; }
+  .tight { color: var(--raise); background: var(--bad); }
+  .holi { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
+  .rise .bigT { animation: rise .7s var(--ease) both; }
+  @keyframes rise { from { transform: translateY(40%) scale(.86); opacity: 0; } }
+
+  /* 다이얼: 가운데 바늘이 공연 끝, 주황 눈금이 일어날 시각. 끌거나 눌러서 돌린다. 키보드와 읽기 도구는 안에 든 range를 쓴다 */
+  .dial { position: relative; margin: 8px -20px 0; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .dial:active { cursor: grabbing; }
+  .dial svg { display: block; width: 100%; max-width: 520px; margin: 0 auto; pointer-events: none; }
+  .dial text { font-family: "Pretendard Variable", Pretendard, sans-serif; font-weight: 600; }
+  .dial .now { font-family: var(--head); font-weight: 800; font-variant-numeric: normal; }
+  .dial input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+  .dial:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 20px; }
+  .left { margin: 0; text-align: center; font-size: 16px; font-weight: 600; line-height: 1.45; }
+  .help { margin: 3px 0 0; color: var(--sub); font-size: 14px; line-height: 1.5; }
+  #endField .help { text-align: center; text-wrap: balance; }
+  #modeList { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 16px 0 10px; padding: 4px; border-radius: 26px; background: var(--page); }
+  #modeList .chip { background: none; color: var(--sub); }
+  #modeList .chip[aria-pressed="true"] { background: var(--raise); color: var(--ink); box-shadow: var(--lift); }
+  .todo { margin: 0 0 18px; }
+  .todo .cap { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 9px 14px 10px; font-size: 15px; font-weight: 700; } .todo .cap span { color: var(--sub); font-weight: 500; font-size: 14px; }
+  .todo .in { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .todo p { margin: 0; font-size: 14px; line-height: 1.4; color: var(--sub); } .todo p:last-child { text-align: right; }
+  .todo b { display: block; font: 800 25px/1.2 var(--head); color: var(--ink); }
+  .arrow { flex: none; color: var(--sub); }
+  .card { margin: 0 0 18px; padding: 16px 18px; border-radius: 24px; background: var(--raise); box-shadow: 0 2px 14px rgba(0,0,0,.06); }
+  .card h2 { margin: 0 0 8px; font: 800 19px/1.35 var(--head); letter-spacing: -.02em; }
+  .card .bus { font-size: 16px; line-height: 1.5; margin: 0; }
+  .note { color: var(--sub); font-size: 14px; line-height: 1.55; margin: 0 0 12px; }
+  details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 4px 0 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .3s var(--ease); }
+  details[open] summary::after { transform: translateY(4px) rotate(225deg); }
+  details.card { padding: 8px 18px; } details h3 { font-size: 16px; font-weight: 700; line-height: 1.4; margin: 14px 0 4px; }
+  .card .note:last-child { margin-bottom: 0; } .card .steps + .note { margin-top: 12px; }
+  details ul { margin: 4px 0 8px; padding: 0; list-style: none; font-size: 15px; line-height: 1.5; } details li + li { border-top: 1px solid var(--line); } details ul li { padding: 9px 0; }
+  ol.steps { list-style: none; margin: 0; padding: 0; }
+  /* 시각과 할 일 사이에 세로선을 긋고, 시각이 있는 줄에 점을 찍는다. 타는 줄은 먹색 점, 나서는 줄은 주황 점 */
+  ol.steps li { position: relative; display: grid; grid-template-columns: 3em 1fr; column-gap: 32px; align-items: baseline; padding: 4px 0; line-height: 1.45; font-size: 16px; border: 0; }
+  ol.steps li::before { content: ""; position: absolute; left: calc(3em + 15px); top: 0; bottom: 0; width: 2px; background: var(--line); }
+  ol.steps li:first-child::before { top: 15px; } ol.steps li:last-child::before { bottom: auto; height: 15px; }
+  ol.steps li::after { content: ""; position: absolute; left: calc(3em + 11px); top: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--raise); box-shadow: inset 0 0 0 2px var(--field); }
+  ol.steps li.ride::after { background: var(--ink); box-shadow: none; } ol.steps li.out::after { background: var(--amber); box-shadow: none; }
+  ol.steps li.mv::after, ol.steps li.day::after { display: none; }
+  ol.steps .t { font: 700 16px/1.45 var(--head); white-space: nowrap; }
+  ol.steps li.ride .tx, ol.steps li.out .tx { font-weight: 700; }
+  ol.steps li.mv .tx, ol.steps li.day .tx { color: var(--sub); font-size: 15px; } ol.steps li.day .tx { font-size: 14px; }
+
+  .btn { width: 100%; display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 0 0 10px; padding: 0 20px; border: 0; border-radius: 28px; background: var(--ink); color: var(--bg); font-size: 17px; font-weight: 700; text-decoration: none; transition: background-color .2s, transform .2s var(--ease); }
+  .btn:active, .round:active { transform: scale(.97); }
+  .btn.alt { background: var(--page); color: var(--ink); font-size: 16px; min-height: 50px; }
+  /* 단계마다 할 일 하나: 아래에 떠 있다가 제자리가 나오면 멈춘다 */
+  .float { position: sticky; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 6; box-shadow: 0 8px 22px rgba(0,0,0,.2); }
+  .btn:disabled { background: var(--page); color: var(--sub); box-shadow: none; cursor: default; transform: none; }
+  #next { margin-top: 18px; }
+  .near { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
+  .near small { display: block; color: var(--sub); font-size: 14px; } .near b { white-space: nowrap; }
+  .sent { position: fixed; z-index: 9; left: 20px; right: 20px; bottom: calc(88px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 400px; font-size: 15px; line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
+  .sent:not(:empty) { padding: 12px 18px; border-radius: 18px; background: var(--ink); color: var(--bg); }
+  .foot { color: var(--sub); font-size: 13px; line-height: 1.6; margin: 10px 0 0; }
+  .foot a { display: inline-block; padding: 6px 0; }
+  .foot summary { justify-content: flex-start; color: var(--ink); } .foot p { margin: 0; }
+  @media (hover: hover) {
+    .chip:not([aria-pressed="true"]):hover { color: var(--ink); background: var(--line); } #cityBox .chip:not([aria-pressed="true"]):hover { background: var(--page); }
+    .row:hover .tile { transform: scale(1.06); } .round:hover, .mapBtns button:not(:disabled):hover { background: var(--ink); color: var(--bg); }
+    .btn:not(.alt, :disabled):hover { background: #333; } .btn.alt:hover { background: var(--line); } .near:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  }
+
+  @media (max-width: 899px) {
+    .wrap { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+    .panel { flex: 1; margin-top: -14px; }
+    #next { margin-top: auto; } #destField { margin-bottom: 24px; }
+    .top { position: fixed; inset: 0 0 auto; pointer-events: none; transition: background-color .2s; } .top > * { pointer-events: auto; }
+    .scrolled .top, .wrap[data-step="4"] .top { background: var(--bg); }   /* 내용이 밑으로 지나갈 때만 바탕을 깐다 */
+    .map::after { content: ""; position: absolute; inset: auto 0 0; height: 64px; background: linear-gradient(rgba(251,251,251,0), var(--bg)); pointer-events: none; }
+    .lab { font-size: 12px; padding: 2px 8px; }
+    .wrap[data-step="1"] :is(.lab, .pin, .veh) { display: none; }   /* 앱 이름과 겹치지 않게 */
+    .wrap[data-step="3"] .map { height: clamp(150px, 23vh, 200px); }
+    .wrap[data-step="1"] .map { height: 44vh; } .wrap[data-step="1"].found .map { height: 110px; }   /* 찾는 동안에는 지도를 줄여 결과를 위로 올린다 */
+    .found #mapBig { display: none; }
+    #mapBig { position: absolute; right: 16px; bottom: 26px; z-index: 4; }
+    .mapBtns { display: none; left: 16px; bottom: 26px; }
+    .bigmap .mapBtns { display: flex; }
+    .wrap.bigmap .map { height: 68vh; }
+    .wrap[data-step="4"] .mapbox, .wrap[data-step="3"] .s4, .wrap[data-step="4"] .s3, .wrap[data-step="4"] #rHead, .wrap[data-step="4"] #endField, .wrap[data-step="4"] #modeList, .wrap[data-step="4"] #next, .wrap[data-step="3"] .foot { display: none; }
+    .wrap[data-step="4"] .panel { margin-top: 0; padding-top: 78px; }
+    .wrap[data-step="4"] .card h2.go { font-size: 24px; }
+    html { scroll-padding: 76px 0 96px; }
+  }
+  @media (max-width: 359px) { .bigT { font-size: 74px; } .chip { padding: 0 12px; } }
+  @media (max-width: 899px) and (max-height: 700px), (max-width: 374px) { .wrap[data-step="3"]:not(.bigmap) .lab { display: none; } }   /* 낮은 지도에서는 이름표가 서로 겹친다. 펼치면 나온다 */
+  @media (min-width: 900px) and (max-height: 760px) { .bigT { font-size: 72px; } }
+  @media (min-width: 900px) {
+    .wrap { position: relative; height: 100vh; overflow: hidden; }
+    .map { height: 100vh; }
+    .mapBtns { left: 20px; bottom: 20px; } #mapBig { display: none; }
+    .panel { position: absolute; top: 20px; right: 20px; bottom: 20px; width: 440px; padding: 0 24px 24px; overflow: hidden auto; scroll-padding: 76px 0 96px; border-radius: 32px; background: var(--raise); box-shadow: 0 14px 50px rgba(0,0,0,.12); scrollbar-width: thin; }
+    .wrap[data-step="1"] .panel { bottom: auto; max-height: calc(100vh - 40px); }   /* 첫 화면은 검색창만큼만 */
+    .top { position: sticky; top: 0; margin: 0 -24px; padding: 14px 18px 6px; } .scrolled .top { background: var(--raise); }
+    .top .round { box-shadow: none; background: var(--page); } .top .round:hover { background: var(--ink); }
+    .bar, .wrap[data-step="3"] #next, .wrap[data-step="4"] #next { display: none !important; }
+    #rHead { margin-top: -46px; padding: 0 30px; }
+    .dial { margin: 8px -24px 0; }
+    .float { bottom: 0; }
+    .sent { left: auto; right: 40px; width: 400px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } .rise .bigT { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap" data-step="1">
+  <div class="mapbox">
+    <div id="map" class="map">
+      <p id="nogl" class="nogl" hidden>3D 지도를 표시할 수 없어요</p>
+    </div>
+    <button type="button" id="mapBig" class="round" aria-controls="map" aria-expanded="false" aria-label="지도 펼치기"><svg viewBox="0 0 20 20"><path d="M12 3h5v5M17 3l-5.5 5.5M8 17H3v-5M3 17l5.5-5.5"/></svg></button>
+    <div id="mapBtns" class="mapBtns" role="group" aria-label="지도 보기" hidden>
+      <button type="button" data-map="in" aria-label="지도 확대"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+      <button type="button" data-map="out" aria-label="지도 축소"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+      <button type="button" data-map="home" aria-label="지도 처음 위치로"><svg viewBox="0 0 20 20"><path d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4"/></svg></button>
+      <button type="button" data-map="flat" class="wide">평면으로 펼치기</button>
+    </div>
+  </div>
+
+  <main class="panel">
+    <div class="top">
+      <button type="button" id="back" class="round" aria-label="이전 단계로"><svg viewBox="0 0 20 20"><path d="M12 4 6 10l6 6"/></svg></button>
+      <h1>막차 지도</h1>
+      <p id="bar" class="bar" hidden></p>
+      <button type="button" id="share" class="round" aria-label="이 결과 링크 보내기"><svg viewBox="0 0 20 20"><path d="M10 12V3M6.5 6 10 2.8 13.5 6M4 10v7h12v-7"/></svg></button>
+    </div>
+
+    <fieldset id="showField">
+      <legend tabindex="-1">어떤 공연 보세요?</legend>
+      <p class="sub">공연이 끝나고 집까지 가는 막차를 찾아드려요</p>
+      <div class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3.5 3.5"/></svg><input type="search" id="q" placeholder="공연, 출연자, 공연장" aria-label="공연, 출연자, 공연장 검색" aria-controls="showList" autocomplete="off" enterkeyhint="search"></div>
+      <div class="pills"><button type="button" id="today" class="chip" aria-pressed="false"></button></div>
+      <p id="count" class="help" role="status"></p>
+      <div id="showList"></div>
+      <button type="button" id="moreShows" class="btn alt" hidden></button>
+    </fieldset>
+
+    <div id="dates" class="tray"></div>
+    <fieldset id="destField">
+      <legend tabindex="-1">어디로 가세요?</legend>
+      <div id="sidoBox">
+        <div id="sidoList" class="grid4" role="group" aria-label="시·도"></div>
+      </div>
+      <div id="cityBox" hidden>
+        <div class="cityHead"><span id="cityName"></span><button type="button" id="cityBack">다른 지역</button></div>
+        <div id="cityList" class="grid4" role="group" aria-label="시·군"></div>
+      </div>
+    </fieldset>
+
+    <p id="say" class="sr" role="status"></p>
+    <section id="result">
+      <div id="rHead"></div>
+      <div id="endField">
+        <div id="dial" class="dial"><svg viewBox="0 0 360 142" aria-hidden="true"></svg><input type="range" id="end" min="840" max="1440" step="10" aria-label="공연이 끝나는 시각" aria-describedby="endHelp"></div>
+        <p class="left" id="left"></p>
+        <p id="endHelp" class="help"></p>
+      </div>
+      <div id="modeList" role="group" aria-label="이동 수단"></div>
+      <div id="rBody"></div>
+    </section>
+    <button type="button" id="next" class="btn float"></button>
+    <p id="sent" class="sent" role="status"></p>
+    <details class="foot"><summary>시간표 기준과 빠진 것</summary><p>고속버스 시각과 요금은 국토교통부 TAGO 고속버스정보(공공데이터포털)의 2026년 12월 7일~20일 시간표예요. 같은 요일에 두 주 모두 다닌 편만 담아서, 임시편처럼 한 주에만 다닌 편은 빠져 있어요. 시외버스는 국토교통부 TAGO 시외버스정보(공공데이터포털)의 2026년 12월 중하순 시간표예요. 날짜에 따라 다를 수 있어요. 열차는 국토교통부 TAGO 열차정보(공공데이터포털)의 2027년 1월 11일~17일 시간표이며 임시 열차는 반영하지 않았어요. 남은 좌석은 반영하지 않았어요. 퇴장 시간은 가정값이에요. 시외버스는 <span id="subs"></span> 터미널 출발만 있고, 그 밖의 터미널은 빠져 있어요. 걷기·환승 시간은 추정이에요(도로 거리: OSRM). 객석 1,000석 이상 공연장만 담았어요.</p></details>
+    <p class="foot">출처: (재)예술경영지원센터 공연예술통합전산망(<a href="https://www.kopis.or.kr" target="_blank" rel="noopener">www.kopis.or.kr</a>), <span id="at"></span> 기준. 국토교통부 TAGO(버스·열차·지하철 시각). 경로 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자(ODbL).</p>
+    <p class="foot"><a id="srcLink" href="#" target="_blank" rel="noopener">고른 공연의 예매처</a></p>
+  </main>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="terrain.js"></script>
+<script src="places.js"></script>
+<script src="routes.js"></script>
+<script src="subway.js"></script>
+<script src="timetable.next.js"></script>
+<script src="suburb.js"></script>
+<script src="trains.next.js"></script>
+<script src="venues.js"></script>
+<script src="shows.js"></script>
+<script src="logic.js"></script>
+<script>
+// 새벽 4시까지는 전날 공연을 남긴다. 자정을 넘겨 막차를 기다리는 동안 공연이 사라지지 않게
+const pad = n => String(n).padStart(2, "0"), now = new Date(Date.now() - 4 * 3600e3), TODAY = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+const VENUES = Object.fromEntries(window.VENUES.map(v => [v.id, v]));
+const SHOWS = window.SHOWS.map(s => ({ ...s, src: /^https?:\/\//.test(s.src) ? s.src : "", dates: s.dates.filter(d => d.d >= TODAY) })).filter(s => s.dates.length);   // 지난 날짜는 숨기고, 웹 주소가 아닌 예매처는 버린다
+const PL = window.PLACES.list, SIDOS = [...new Set(PL.map(p => p.sido))];
+const Logic = window.Logic, TT = window.TIMETABLE, TR = window.TRAINS || null, ROUTES = window.ROUTES, SUB = window.SUBWAY;
+const DEST_KEY = "last-train-map:dest";   // 마지막에 고른 도착지(시·군 key). 옛 키와 모르는 값은 무시
+const SUBS = [...new Set(Object.values(TT.suburb.days).flatMap(d => d.flatMap(x => x.buses.map(b => b.from))))].join("·");   // 시외버스 자료가 있는 출발지
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches, mapEl = document.getElementById("map"), wrap = document.querySelector(".wrap");
+const VN = { rec: "차", bus: "버스", train: "기차" };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const fmt = m => (m >= 1440 ? "다음 날 " : "") + Logic.clock(m);
+const stn = n => n.endsWith("역") ? n : n + "역";
+const WEEK = "일월화수목금토";
+const dateLabel = (d, start) => {
+  const [y, m, day] = d.split("-").map(Number);
+  return `${m}.${day} ${WEEK[new Date(y, m - 1, day).getDay()]}, ${start == null ? "시작 시각 확인 필요" : Logic.clock(start) + " 시작"}`;
+};
+// 시작 시각에 공연 길이를 더하고, 시작 시각이 없으면 22:00. 화면 범위(840~1440)로 자르고 10분 단위로 맞춘다
+// 대중음악은 2시간과 KOPIS 런타임 중 긴 값을 쓴다. 그 밖의 장르는 런타임, 없으면 2시간(사용자 결정 2026-12-26)
+const LEN = 120, lenOf = s => s.genre === "대중음악" ? Math.max(LEN, s.run || 0) : (s.run || LEN);
+const hm = m => [m >= 60 && `${Math.floor(m / 60)}시간`, m % 60 && `${m % 60}분`].filter(Boolean).join(" ") || "0분";
+const endFor = (s, j) => {
+  const t = s.dates[j].start;
+  return t == null ? 1320 : Math.min(1440, Math.max(840, Math.round((t + lenOf(s)) / 10) * 10));
+};
+const st = { step: 1, show: null, date: 0, dest: null, sido: null, end: 1320, mode: "rec", q: "", today: false, allShows: false, more: false };   // mode: rec 추천, bus 버스, train 기차
+const showOf = () => SHOWS.find(s => s.id === st.show);
+const placeOf = k => PL.find(p => p.key === k) || null;
+let closed = false, wake = null;   // closed: 고른 날짜의 막차 계산을 막았는지. wake: 크게 보이는 일어날 시각(없으면 null)
+const seat = leave => leave - (plan.door - st.end);   // 공연장을 나설 시각 → 자리에서 일어날 시각(퇴장 시간만큼 먼저). 화면의 기준은 모두 이 시각이다
+let plan = null;   // 고른 도착지의 계산 결과. 도착지를 고르기 전에는 null
+
+// ---------- 조작부 만들기 (한 번만. 다시 그리지 않아서 키보드 초점이 유지됨) ----------
+const showList = document.getElementById("showList"), datesEl = document.getElementById("dates"), qEl = document.getElementById("q"), todayBtn = document.getElementById("today"), moreShows = document.getElementById("moreShows");
+const sidoList = document.getElementById("sidoList"), cityList = document.getElementById("cityList"), cityBox = document.getElementById("cityBox"), sidoBox = document.getElementById("sidoBox");
+const modeList = document.getElementById("modeList");
+const showField = document.getElementById("showField"), destField = document.getElementById("destField"), endField = document.getElementById("endField"), panel = document.querySelector(".panel");
+const nextBtn = document.getElementById("next"), barEl = document.getElementById("bar"), sentEl = document.getElementById("sent"), mapBig = document.getElementById("mapBig");
+const endInput = document.getElementById("end"), dialEl = document.getElementById("dial"), endHelp = document.getElementById("endHelp");
+const resultEl = document.getElementById("result"), rHead = document.getElementById("rHead"), rBody = document.getElementById("rBody"), srcLink = document.getElementById("srcLink");
+const shortName = n => { const k = n.match(/KSPO DOME|고척스카이돔|인스파이어|킨텍스/); return k ? k[0].replace("KSPO DOME", "KSPO돔") : n.length > 14 ? n.slice(0, 13) + "…" : n; };
+const md = d => d.slice(5).split("-").map(Number).join(".");
+const norm = t => t.toLowerCase().replace(/\s+/g, "");
+// 장르와 지역도 검색어로 쓸 수 있게 함께 담는다. 띄어 쓴 말은 모두 들어 있어야 찾는다
+const HAY = Object.fromEntries(SHOWS.map(s => [s.id, norm(`${s.title} ${s.cast} ${VENUES[s.venue].name} ${s.genre} ${VENUES[s.venue].region}`)]));
+const FIRST = 8, TODAYS = SHOWS.filter(s => s.dates[0].d === TODAY);
+todayBtn.textContent = `오늘 하는 공연 ${TODAYS.length}개`; todayBtn.parentElement.hidden = !TODAYS.length;
+// 찾기 전에는 목록을 보이지 않는다. 대중음악을 먼저 보인다
+function drawShows() {
+  const words = st.q.split(/\s+/).map(norm).filter(Boolean), on = st.today || words.length > 0, pop = s => s.genre === "대중음악" ? 0 : 1;
+  const all = !on ? [] : (st.today ? TODAYS : SHOWS.filter(s => words.every(w => HAY[s.id].includes(w)))).slice().sort((a, b) => pop(a) - pop(b)), hit = st.allShows ? all : all.slice(0, FIRST);
+  wrap.classList.toggle("found", on);
+  todayBtn.setAttribute("aria-pressed", String(st.today));
+  document.getElementById("count").textContent = !on ? `수도권 큰 공연장의 공연 ${SHOWS.length}개에서 찾아요` : all.length ? `공연 ${all.length}개` : "찾는 공연이 없어요. 영어 이름이나 공연장으로 검색해 보세요.";
+  moreShows.hidden = all.length <= hit.length; moreShows.textContent = `${all.length - hit.length}개 더 보기`;
+  showList.innerHTML = hit.map(s => {
+    const a = s.dates[0], b = s.dates[s.dates.length - 1].d, day = dateLabel(a.d, a.start).split(/[ ,]/);
+    return `<button type="button" class="row" data-show="${esc(s.id)}"><span class="tile">${day[0]}<small>${day[1]}</small></span><span><b>${esc(s.title)}</b><span>${a.d === b ? "" : `${md(b)}까지 · `}${esc(VENUES[s.venue].name)}</span></span><span class="at">${a.start == null ? "" : Logic.clock(a.start)}</span></button>`;
+  }).join("");
+}
+// 날짜가 6개 이하면 버튼, 길게 하는 공연은 선택 상자
+function drawDates() {
+  const s = showOf();
+  datesEl.innerHTML = `<p class="picked">${esc(s.title)}<small>${esc(VENUES[s.venue].name)}</small></p>` + (s.dates.length <= 6
+    ? `<div class="in dates" role="group" aria-label="공연 날짜">${s.dates.map((d, j) => `<button type="button" class="chip" data-date="${j}" aria-pressed="${j === st.date}">${esc(dateLabel(d.d, d.start)).replace(", ", "<small>").replace(" 시작", "")}</small></button>`).join("")}</div>`
+    : `<select class="field" aria-label="공연 날짜">${s.dates.map((d, j) => `<option value="${j}"${j === st.date ? " selected" : ""}>${esc(dateLabel(d.d, d.start))}</option>`).join("")}</select>`);
+}
+SIDOS.forEach(s => sidoList.insertAdjacentHTML("beforeend", `<button type="button" class="chip" data-sido="${esc(s)}" aria-pressed="false">${esc(s)}</button>`));
+[["rec", "추천"], ["bus", "버스"], ["train", "기차"]]
+  .forEach(([k, t]) => modeList.insertAdjacentHTML("beforeend", `<button type="button" class="chip" data-mode="${k}" aria-pressed="false">${t}</button>`));
+
+// 도착지: 시·도를 고르면 그 시·도의 시·군. 시·도에 시·군이 하나뿐이면(광역시·세종) 바로 고른다
+function drawDest() {
+  const p = placeOf(st.dest), cs = st.sido ? PL.filter(x => x.sido === st.sido) : [];
+  cityBox.hidden = cs.length < 2; sidoBox.hidden = !cityBox.hidden;
+  if (!cityBox.hidden && cityList.dataset.of !== st.sido) {   // 같은 지역이면 다시 그리지 않아 초점이 남는다
+    cityList.dataset.of = document.getElementById("cityName").textContent = st.sido;
+    cityList.innerHTML = cs.map(c => `<button type="button" class="chip" data-dest="${esc(c.key)}" aria-pressed="${c.key === st.dest}">${esc(c.name)}</button>`).join("");
+  }
+  sidoList.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sido === p?.sido)));
+}
+
+showList.addEventListener("click", e => { const b = e.target.closest("[data-show]"); if (b) { if (b.dataset.show !== st.show) setShow(b.dataset.show); go(2); } });
+datesEl.addEventListener("click", e => { const b = e.target.closest("[data-date]"); if (b) setDate(+b.dataset.date); });
+datesEl.addEventListener("change", e => setDate(+e.target.value));
+const find = o => { Object.assign(st, { q: "", today: false, allShows: false }, o); drawShows(); };
+qEl.addEventListener("input", () => find({ q: qEl.value }));
+qEl.addEventListener("keydown", e => {   // Enter: 하나면 바로 고르고, 여럿이면 첫 공연으로 옮긴다
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();   // 옮겨 간 단추가 같은 Enter로 눌리지 않게
+  const b = showList.querySelectorAll("[data-show]"); if (b.length === 1) b[0].click(); else b[0]?.focus();
+});
+todayBtn.addEventListener("click", () => { qEl.value = ""; find({ today: !st.today }); });
+moreShows.addEventListener("click", () => { st.allShows = true; drawShows(); showList.children[FIRST].focus(); });
+document.getElementById("cityBack").addEventListener("click", () => { const s = st.sido; st.sido = null; drawDest(); sidoList.querySelector(`[data-sido="${s}"]`).focus(); });
+sidoList.addEventListener("click", e => {
+  const b = e.target.closest("[data-sido]"); if (!b) return;
+  const ps = PL.filter(x => x.sido === b.dataset.sido);
+  if (ps.length === 1) return setDest(ps[0].key);
+  const a = b.getBoundingClientRect(); st.sido = b.dataset.sido; drawDest();
+  const z = cityBox.getBoundingClientRect(); cityBox.scrollIntoView({ block: "nearest", behavior: REDUCED ? "auto" : "smooth" });
+  const ease = "cubic-bezier(.3,.6,.2,1)";
+  cityList.querySelector("button").focus({ preventScroll: true });
+  if (REDUCED) return;
+  // 누른 단추 자리에서 상자 크기로 커진 뒤 시·군이 차례로 나온다
+  cityBox.animate([{ transform: `translate(${a.left - z.left}px, ${a.top - z.top}px) scale(${a.width / z.width}, ${a.height / z.height})` }, { transform: "none" }], { duration: 460, easing: ease });
+  [cityBox.firstElementChild, ...cityList.children].forEach((c, i) => c.animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: i ? 120 + i * 14 : 60, easing: ease, fill: "backwards" }));
+});
+cityList.addEventListener("click", e => { const b = e.target.closest("[data-dest]"); if (b) setDest(b.dataset.dest); });
+modeList.addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) { st.mode = b.dataset.mode; render(); } });
+endInput.addEventListener("input", () => { const from = dialAt; st.end = +endInput.value; render(); spin(st.end, 260, from); });
+
+// ---------- 단계: 1 공연 → 2 갈 곳 → 3 일어날 시각 → 4 가는 순서(넓은 화면은 3에서 함께 보인다) ----------
+const WIDE = matchMedia("(min-width: 900px)");
+const toTop = () => { panel.scrollTop = 0; scrollTo(0, 0); };
+// 갈 수 없는 단계면 갈 수 있는 앞 단계로 바꾼다
+const canStep = n => !st.show ? 1 : !plan && n > 2 ? 2 : n === 4 && (WIDE.matches || !rBody.querySelector("ol.steps.main")) ? 3 : Math.min(4, Math.max(1, n || 1));
+function focusHead() {   // 지금 단계의 제목으로 초점을 옮긴다
+  const at = { 1: showField, 2: closed ? datesEl : destField, 3: rHead, 4: rBody }[st.step], h = [...at.querySelectorAll("legend, .lead, h2, .picked")].find(e => e.offsetParent);
+  if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+}
+function showStep(n) {
+  const old = st.step; st.step = canStep(n);
+  sentEl.textContent = ""; bigMap(false); layout(); toTop();
+  if (st.step === 3 && old < 3) { resultEl.classList.add("rise"); setTimeout(() => resultEl.classList.remove("rise"), 800); spin(st.end, 1100, st.end - 70); }
+  if (old === st.step) return;
+  focusHead();
+  if (!REDUCED) for (const el of [showField, datesEl, destField, resultEl]) el.animate([{ opacity: 0, transform: `translateX(${st.step > old ? 24 : -24}px)` }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+}
+// 휴대폰의 뒤로 가기로도 앞 단계로 돌아가게 단계마다 기록을 남긴다. n은 이 페이지 안에서 앞으로 온 횟수
+const mark = (how, n) => history[how]({ step: st.step, n }, "", location.href);
+function go(n) { const old = st.step; showStep(n); if (st.step !== old) mark("pushState", (history.state?.n || 0) + 1); }
+addEventListener("popstate", e => showStep(e.state?.step));
+document.getElementById("back").addEventListener("click", () => { if (history.state?.n) history.back(); else { showStep(st.step - 1); mark("replaceState", 0); } });
+nextBtn.addEventListener("click", () => go(st.step + 1));
+WIDE.addEventListener("change", () => { layout(); if (!document.activeElement.offsetParent) focusHead(); });
+const onScroll = () => wrap.classList.toggle("scrolled", (WIDE.matches ? panel.scrollTop : scrollY) > (WIDE.matches ? 8 : 90));
+addEventListener("scroll", onScroll, { passive: true }); panel.addEventListener("scroll", onScroll, { passive: true });
+
+function layout() {
+  st.step = canStep(st.step);
+  wrap.dataset.step = st.step; wrap.classList.toggle("closed", closed);
+  nextBtn.hidden = st.step === 1 || closed || (st.step === 3 && !rBody.querySelector("ol.steps.main"));
+  nextBtn.disabled = st.step === 2 && !plan;
+  nextBtn.textContent = st.step === 3 ? "가는 순서 보기" : plan ? `${placeOf(st.dest).name} 막차 보기` : "갈 곳을 골라 주세요";
+  // 화면 낭독기에는 결과 한 문장만 읽어 준다
+  document.getElementById("say").textContent = st.step < 3 ? "" : [".lead", ".big"].map(q => rHead.querySelector(q)?.textContent.trim()).filter(Boolean).join(" ");
+  onScroll();
+}
+// 휴대폰: 지도를 크게 펼치면 확대 단추가 나온다
+function bigMap(on) {
+  wrap.classList.toggle("bigmap", on); mapBig.setAttribute("aria-expanded", String(on)); mapBig.setAttribute("aria-label", on ? "지도 접기" : "지도 펼치기");
+}
+mapBig.addEventListener("click", () => bigMap(!wrap.classList.contains("bigmap")));
+
+// ---------- 다이얼: 공연이 끝나는 시각을 돌려 맞춘다 ----------
+const DEG = 0.52, DR = 300, DY = 338;   // 1분에 도는 각, 반지름, 원의 중심(보기 상자 360×142 기준)
+let dialAt = st.end, dialRaf = 0, hold = null;       // 다이얼이 지금 가리키는 분. 돌리는 동안에는 10분 단위 사이도 지난다
+function drawDial() {
+  const pt = (m, r) => { const a = (m - dialAt) * DEG * Math.PI / 180; return [180 + r * Math.sin(a), DY - r * Math.cos(a)].map(v => v.toFixed(1)); };
+  let h = `<defs><linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#EFEFEF"/><stop offset="1" stop-color="#EFEFEF" stop-opacity="0"/></linearGradient></defs><path d="M${pt(dialAt - 90, DR)}A${DR} ${DR} 0 0 1 ${pt(dialAt + 90, DR)}V142H0Z" fill="url(#dg)"/>`;
+  for (let m = Math.ceil((dialAt - 80) / 5) * 5; m <= dialAt + 80; m += 5) {
+    if (m < 840 || m > 1440) continue;
+    const big = m % 30 === 0;
+    h += `<path d="M${pt(m, DR - 8)}L${pt(m, DR - (big ? 26 : 17))}" stroke="${big ? "#5A5A5A" : "#C6C6C6"}" stroke-width="2" stroke-linecap="round"/>`;
+    if (big && Math.abs(m - dialAt) > 28) { const [x, y] = pt(m, DR - 46); h += `<text x="${x}" y="${+y + 5}" text-anchor="middle" font-size="14" fill="#5A5A5A">${Logic.clock(m)}</text>`; }
+  }
+  if (wake != null) {
+    const off = Math.abs(wake - dialAt) > 72, w = off ? dialAt + Math.sign(wake - dialAt) * 80 : wake, [x, y] = pt(Math.max(dialAt - 52, Math.min(dialAt + 52, wake)), DR + 23);
+    if (Math.abs(w - dialAt) > 0.5) h += `<path d="M${pt(dialAt, DR + 8)}A${DR + 8} ${DR + 8} 0 0 ${w > dialAt ? 1 : 0} ${pt(w, DR + 8)}" fill="none" stroke="#D63C01" stroke-width="4" stroke-linecap="round"/>`;
+    if (!off) h += `<path d="M${pt(wake, DR + 8)}L${pt(wake, DR - 30)}" stroke="#D63C01" stroke-width="4" stroke-linecap="round"/>`;
+    if (Math.abs(wake - dialAt) > 12) h += `<text x="${x}" y="${y}" text-anchor="middle" font-size="13" fill="#D63C01">${Logic.clock(wake)}</text>`;
+  }
+  const near = Math.round(dialAt / 10) * 10;
+  dialEl.firstElementChild.innerHTML = h + `<path d="M180 28V68" stroke="#151515" stroke-width="5" stroke-linecap="round"/><text class="now" x="180" y="100" text-anchor="middle" font-size="27" fill="#151515">${Logic.clock(near)}</text><text x="180" y="121" text-anchor="middle" font-size="14" fill="#5A5A5A">${near >= 1440 ? "다음 날, " : ""}공연 끝</text>`;
+}
+// to까지 돌린다. from을 주면 거기서부터(결과가 처음 나올 때 한 번)
+function spin(to, ms = 260, from = dialAt) {
+  cancelAnimationFrame(dialRaf); dialRaf = 0;
+  if (REDUCED || from === to) { dialAt = to; return drawDial(); }
+  const t0 = performance.now();
+  (function tick() { const k = Math.min(1, (performance.now() - t0) / ms); dialAt = from + (to - from) * (1 - Math.pow(1 - k, 4)); drawDial(); dialRaf = k < 1 ? requestAnimationFrame(tick) : 0; })();
+}
+{
+  const perMin = () => DR * DEG * Math.PI / 180 * Math.min(520, dialEl.clientWidth) / 360, clampEnd = m => Math.max(840, Math.min(1440, m));
+  const set = m => { const v = clampEnd(Math.round(m / 10) * 10); if (v !== st.end) { st.end = v; render(); } };
+  dialEl.addEventListener("pointerdown", e => { if (e.button) return; cancelAnimationFrame(dialRaf); dialRaf = 0; endInput.focus({ preventScroll: true }); hold = { x: e.clientX, at: dialAt, moved: false }; dialEl.setPointerCapture(e.pointerId); });
+  dialEl.addEventListener("mousedown", e => e.preventDefault());   // 누를 때 range로 옮긴 초점이 빠지지 않게
+  dialEl.addEventListener("pointermove", e => {
+    if (!hold) return;
+    const dx = e.clientX - hold.x; if (!hold.moved && Math.abs(dx) < 4) return;
+    hold.moved = true; dialAt = clampEnd(hold.at - dx / perMin()); set(dialAt); drawDial();
+  });
+  const drop = e => {
+    if (!hold) return;
+    const b = dialEl.getBoundingClientRect();
+    if (!hold.moved && e.type === "pointerup") set(dialAt + (e.clientX - b.left - b.width / 2) / perMin());   // 끌지 않고 누르면 누른 시각으로 돈다
+    hold = null; spin(st.end);
+  };
+  dialEl.addEventListener("pointerup", drop); dialEl.addEventListener("pointercancel", drop);
+}
+// 받은 링크의 주소는 다른 것을 고르는 순간 지운다. 새로고침해도 고른 것이 링크 내용으로 되돌아가지 않게
+const dropLink = () => { if (location.search) history.replaceState(history.state, "", location.pathname); };
+
+function setShow(id) {
+  dropLink();
+  const old = st.show && showOf().venue;
+  st.show = id; st.date = 0; st.end = endFor(showOf(), 0);
+  if (showOf().venue !== old) placeDome();
+  drawDates(); render();
+}
+function setDate(j) { st.date = j; st.end = endFor(showOf(), j); render(); }
+function setDest(key) {
+  const p = placeOf(key); if (!p) return;
+  dropLink();
+  st.dest = key; st.sido = p.sido;
+  cur = cityPoint(key); if (renderer) setCam(camGoal(), false);
+  try { localStorage.setItem(DEST_KEY, key); } catch (e) {}   // 저장을 못 해도 동작은 그대로
+  drawDest(); render();
+}
+
+// ---------- 결과 문구 ----------
+const fareOf = b => b.metro ? "교통카드 요금" : `${money(b.fare)}원`;
+const busLine = (b, p) => `${fmt(b.dep)} ${esc(b.from)} → ${fmt(b.dep + b.mins)} ${esc(b.to ?? p.name)} 도착, ${esc(b.cls)} ${fareOf(b)}`;
+// 노선은 있는데 공개 자료에 시각이 없는 시외버스를 알린다
+function gapNote(place) {
+  const g = st.mode !== "train" && TT.suburb.gap[place.key];
+  return g ? `<p class="note">${esc(g.join("·"))}에서 ${esc(place.name)} 가는 시외버스는 공개 자료에 시각이나 요금이 없어 빠져 있어요. <a href="https://txbus.t-money.co.kr/main.do" target="_blank" rel="noopener">시외버스 예매 화면</a>에서 따로 확인하세요.</p>` : "";
+}
+// 단계 목록: 공연장 나서기 → 걷기·지하철·환승 → 차 타기 → 도착. v는 탈 차, D는 공연장을 나서는 시각
+// 걷기·환승 줄은 시각이 없고, 자정을 처음 넘는 곳에 "다음 날" 줄을 한 번 넣는다
+function stepsHTML(p, ctx, D, v) {
+  const ch = Logic.chain(ctx, v, D); if (!ch) return "";
+  const li = []; let day = false;
+  const row = (m, text, cls) => {
+    if (m >= 1440 && !day) { day = true; li.push(`<li class="day"><span class="t"></span><span class="tx">다음 날</span></li>`); }
+    li.push(`<li class="${cls}"><span class="t">${m == null ? "" : Logic.clock(m)}</span><span class="tx">${text}</span></li>`);
+  };
+  row(seat(D), "자리에서 일어나기", "out");
+  row(D, "공연장 나서기", "");
+  for (const s of ch.steps) {
+    if (s.k === "walk") row(null, `${esc(s.name)}까지 걷기 ${s.min}분`, "mv");
+    else if (s.k === "transfer") row(null, `${esc(s.name)}에서 환승 ${s.min}분`, "mv");
+    else if (s.k === "bus_taxi") row(null, `${esc(s.name)}까지 버스나 택시 약 ${s.min}분`, "mv");
+    else {
+      const to = s.terms && s.terms !== "미상" ? `${s.terms}행` : `${s.dir}방면`;
+      row(s.dep, `${esc(s.line)} ${esc(to)} 타기`, "ride");
+      row(s.arr, `${esc(stn(s.to))} 내리기`, "");
+    }
+  }
+  row(v.dep, `${esc(p.name)}행 ${kindName(v)}(${esc(v.cls)}, ${fareOf(v)}) 타기`, "ride");
+  row(v.dep + v.mins, `${esc(v.to ?? p.name)} 도착`, "");
+  return li.join("");
+}
+const kindName = v => v.metro ? "전철" : v.train ? "열차" : v.sub ? "시외버스" : "고속버스";
+const kindOf = b => b.metro ? "metro" : b.train ? "train" : b.sub ? "sub" : "bus";
+// 탈 차가 없을 때, 막차가 있는 가까운 시·군(직선 80km 안, 3곳까지). 거기서 집까지 가는 길은 계산하지 않는다
+function nearHTML(place, p, dt, ctx) {
+  const [x, z] = toXZ(place.lat, place.lon), km = q => { const [a, b] = toXZ(q.lat, q.lon); return Math.hypot(a - x, b - z); }, out = [], arr = {};
+  const at = h => arr[h] ??= (f => f && !f.dead ? f.arr : Infinity)(h && Logic.fwd(ctx, h, p.door));   // 그 터미널에 닿는 시각
+  for (const [d, q] of PL.map(q => [km(q), q]).sort((a, b) => a[0] - b[0])) {
+    if (d > 80 || out.length === 3) break;
+    if (q === place) continue;
+    const c = Logic.cityOn(q, dt.d, TT, TR, st.mode, SUB);   // 고른 수단 그대로. 눌러서 옮겨 가도 같은 막차가 나온다
+    if (!c.buses.some(b => b.dep - Logic.BOARD >= at(Logic.HUB[b.from]))) continue;   // 탈 차가 있는 곳만 자세히 계산한다(슬라이더를 끌 때 느려지지 않게)
+    const r = Logic.plan(c, st.end, p.door - st.end, ctx);
+    if (r.last) out.push(`<button type="button" class="near" data-near="${esc(q.key)}"><span>${esc(q.key)}<small>${esc(place.name)}에서 직선 ${Math.round(d)}km</small></span><b>막차 ${fmt(r.last.dep)}</b></button>`);
+  }
+  return out.length ? `<section class="card s3"><h2>가까운 곳까지 가는 막차</h2>${out.join("")}<p class="help">내린 뒤 ${esc(place.name)}까지 가는 길은 계산하지 않았어요. 택시나 마중을 먼저 알아보세요.</p></section>` : "";
+}
+resultEl.addEventListener("click", e => { const b = e.target.closest("[data-near]"); if (b) { setDest(b.dataset.near); toTop(); const h = rHead.querySelector(".lead"); h.tabIndex = -1; h.focus({ preventScroll: true }); } });
+// 지금이 공연일 0시부터 몇 분째인지. 공연 당일(다음 날 새벽 4시까지)이 아니면 null
+const nowMin = d => { const [y, m, day] = d.split("-").map(Number), t = Math.floor((Date.now() - new Date(y, m - 1, day)) / 6e4); return t >= 0 && t < 1680 ? t : null; };
+// 탈 차가 없을 때: 일어날 시각과 가는 순서(아직 바꿀 수 있는 것) → 가까운 시·군 → 첫차 순서로 보인다
+function noCarHTML(place, p, other, near, dt, ctx) {
+  const modeName = VN[st.mode], door = p.door, now = nowMin(dt.d);
+  const altNote = other && other.last ? `<p class="note s3">${other.last.metro ? "전철" : VN[other.last.train ? "train" : "bus"]}로는 ${fmt(seat(other.leaveBy))}까지 자리에서 일어나면 ${esc(other.last.from)} ${fmt(other.last.dep)} 차를 탈 수 있어요.</p>` : "";
+  let lead, body = "", steps = "";
+  if (p.count === 0 && st.mode === "train" && TR && TR.partial && place.train.length && !TR.days[place.key]) { lead = `${place.name}행 열차 시간표는 준비 중이에요`; body = "지금은 버스로만 계산할 수 있어요."; }
+  else if (p.count === 0) lead = `${place.name}까지 바로 가는 ${modeName} 시간표가 없어요`;
+  else if (p.endBy == null && p.lastDep != null && p.lastDep - Logic.BOARD < door) lead = `이날 마지막 차는 ${fmt(p.lastDep)}이었어요`;
+  else if (p.endBy == null && p.unknownHub > 0 && !p.deadAtDoor) { lead = "이 공연장에서 가는 지하철 시각을 확인하지 못했어요"; body = "시각이 확인된 지하철 경로가 없어서 그쪽 차는 뺐어요."; }
+  else if (p.deadAtDoor && p.endBy == null) { lead = "지하철이 끊겨 택시가 필요해요"; body = "택시로 가는 시간은 계산하지 않았어요."; }
+  else if (p.endBy == null) { lead = "이 공연장에서 가는 길 자료가 없어요"; body = "다른 수단을 골라 보세요."; }
+  else lead = `끝까지 보면 ${esc(place.name)}까지 탈 수 있는 ${modeName}가 없어요`;
+  if (p.endBy != null) {
+    const c = p.endCar, car = `${fmt(c.dep)} ${esc(c.from)} → ${esc(c.to ?? place.name)}`;
+    if (dt.start != null && p.endBy <= dt.start) body = `마지막 차(${car})를 타려면 공연이 시작하기 전에 떠나야 해요.`;
+    else if (now != null && now > p.endBy) body = `마지막 차(${car})를 타려면 ${fmt(p.endBy)}에는 일어나야 했어요.`;
+    else {
+      steps = `<section class="card s4"><h2 class="go">${esc(place.name)}까지 가는 순서</h2><ol class="steps main">${stepsHTML(place, ctx, c.leave, c)}</ol></section>`;
+      body = `<span class="big"><span class="bigT">${Logic.clock(p.endBy)}</span><span>까지 일어나세요</span></span> 공연이 끝나기 ${hm(st.end - p.endBy)} 전에 자리에서 일어나면 ${car} 차를 탈 수 있어요.`;
+    }
+  }
+  const first = p.first ? `<section class="card s3"><h2>첫차</h2><p class="bus">${fmt(p.first.dep)} ${esc(p.first.from)} 출발 → ${esc(p.first.to ?? place.name)} 도착, ${esc(p.first.cls)} ${money(p.first.fare)}원</p></section>` : "";
+  return [`<section class="sign" aria-label="막차 결과"><h2 class="lead">${lead}</h2>${body ? `<p class="bus">${body}</p>` : ""}</section>`, steps + altNote + near + first];
+}
+// 시간표가 없는 날짜(Logic.canCalc): 공연 정보만 보이고 막차는 계산하지 않는다
+function closedHTML(show, dt, venue) {
+  return `<section class="card" aria-label="공연 정보"><h2>공연 정보</h2><p class="bus"><b>${esc(show.title)}</b><br>${esc(venue.name)}<br>${esc(dateLabel(dt.d, dt.start))}</p></section>
+    <p class="note">2월 이후 공연은 아직 막차를 알려드리지 않아요. 지금 있는 버스·열차 시간표가 12월~1월 기준이라 실제와 다를 수 있어요.</p>
+    ${show.src ? `<a class="btn" href="${esc(show.src)}" target="_blank" rel="noopener">공연 예매처 보기</a>` : ""}`;
+}
+// 여유 시간: 공연 당일에는 지금부터, 그 전에는 예상 퇴장 시각부터
+function leftText() {
+  const el = document.getElementById("left"); if (!plan || !plan.last) return void (el.textContent = "");
+  const n = nowMin(showOf().dates[st.date].d), start = showOf().dates[st.date].start, m = seat(plan.leaveBy) - n;
+  el.textContent = n == null || (start != null && n < start) ? (plan.leaveBy > plan.door ? `공연이 ${fmt(st.end)}에 끝나면 ${hm(plan.leaveBy - plan.door)} 여유가 있어요` : `공연이 ${fmt(st.end)}에 끝나자마자 일어나야 해요`)
+    : m >= 0 ? `지금부터 ${hm(m)} 남았어요` : "일어날 시각이 지났어요. 끝나는 시각을 늦춰 다음 차를 찾아보세요";
+}
+setInterval(leftText, 20000);
+function resultHTML(place, p, ctx, dt, other) {
+  const check = Logic.isHoliday(dt.d) ? "" : `<p class="note check s4">실제 시각은 시간표와 다를 수 있어요. 예매 사이트에서 막차를 꼭 확인하세요.</p>`;   // 공휴일에는 큰 시각 아래에 따로 알린다
+  if (!p.last) { const [top, rest] = noCarHTML(place, p, other, other && other.last ? "" : nearHTML(place, p, dt, ctx), dt, ctx); return [top, rest + (p.endBy == null ? "" : check) + `<div class="s3">${gapNote(place)}</div>`]; }
+  const notes = [], a = p.last.dep + p.last.mins;
+  if (p.ok.length === 1) notes.push(`탈 수 있는 차가 이 한 대뿐이에요.`);
+  if (a >= 1440 && a <= 1770) notes.push(`도착하면 시내 교통이 끊겼을 수 있어요. 택시나 마중을 미리 준비하세요.`);
+  const day = m => m >= 1440 ? ", 다음 날" : "", top = `<section class="sign" aria-label="막차 기준">
+      <h2 class="lead">${esc(place.name)} 막차를 타려면</h2>
+      <p class="big">${seat(p.leaveBy) >= 1440 ? "다음 날 " : ""}<span class="bigT">${Logic.clock(seat(p.leaveBy))}</span><span>까지 일어나세요</span></p>
+      ${p.leaveBy - p.door < 10 ? `<p class="tight">빠듯해요. 공연이 조금만 늦게 끝나도 놓칠 수 있어요.</p>` : ""}
+      ${Logic.isHoliday(dt.d) ? `<p class="holi" role="note">공휴일이라 버스·열차 시각이 다를 수 있어요. 예매 화면에서 꼭 확인하세요.</p>` : ""}
+    </section>`;
+  let h = `<section class="tray todo s3" aria-label="막차"><h2 class="cap">막차 <span>${kindName(p.last)} ${fareOf(p.last)}</span></h2><div class="in"><p><b>${Logic.clock(p.last.dep)}</b>${esc(p.last.from)}${day(p.last.dep)}</p><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M12 5l5 5-5 5"/></svg><p><b>${Logic.clock(a)}</b>${esc(p.last.to ?? place.name)}${day(a)}</p></div></section>
+    <div class="s4"><section class="card"><h2 class="go">${esc(place.name)}까지 가는 순서</h2><ol class="steps main">${stepsHTML(place, ctx, p.leaveBy, p.last)}</ol>${notes.map(n => `<p class="note">${n}</p>`).join("")}</section>`;
+  // 예매 버튼: 탈 수 있는 차 종류에 맞춰 고르고, 막차의 종류를 먼저
+  const BTN = { bus: `<a class="btn" href="https://www.kobus.co.kr/main.do" target="_blank" rel="noopener">고속버스 예매하러 가기</a>`, sub: `<a class="btn" href="https://txbus.t-money.co.kr/main.do" target="_blank" rel="noopener">시외버스 예매하러 가기</a>`, train: `<a class="btn" href="https://www.korail.com/" target="_blank" rel="noopener">열차 예매하러 가기</a>` };
+  const lastK = kindOf(p.last), have = new Set(p.ok.map(kindOf));
+  const btns = [lastK, ...["bus", "sub", "train"].filter(k => k !== lastK && have.has(k))].filter(k => BTN[k]).map((k, i) => BTN[k].replace('class="btn"', i ? 'class="btn alt"' : 'class="btn float"')).join("");
+  h += `<details class="card" id="more"${st.more ? " open" : ""}><summary>다른 차와 비교하기 (탈 수 있는 차 ${p.ok.length}대)</summary>
+      ${p.best === p.last ? "" : `<h3>더 빨리 도착하는 차: ${fmt(seat(p.bestBy))}까지 일어나면 ${fmt(p.best.dep + p.best.mins)} 도착</h3><ol class="steps">${stepsHTML(place, ctx, p.bestBy, p.best)}</ol>`}
+      <h3>모두 보기</h3><ul>${p.ok.map(b => `<li>${busLine(b, place)}<br><b>${fmt(seat(b.leave))}까지 일어나기</b></li>`).join("")}</ul></details>`;
+  return [top, h + (btns && check + btns) + gapNote(place) + `</div>`];
+}
+resultEl.addEventListener("toggle", e => { if (e.target.id === "more") st.more = e.target.open; }, true);   // 종료 시각을 바꿔 다시 그려도 펼친 채로 둔다
+
+// ---------- 링크로 보내기: 공연·날짜·도착지·종료 시각(수단을 골랐으면 수단도)만 담는다 ----------
+function linkOf() {
+  const u = new URL(location.pathname, location.origin), q = { s: st.show, d: showOf().dates[st.date].d, to: st.dest, end: st.end };
+  if (st.mode !== "rec") q.m = st.mode;
+  u.search = new URLSearchParams(q); return u.href;
+}
+document.getElementById("share").addEventListener("click", async () => {
+  const url = linkOf(), say = (t, ms) => { sentEl.textContent = t; if (ms) setTimeout(() => { if (sentEl.textContent === t) sentEl.textContent = ""; }, ms); }, dest = placeOf(st.dest).name;
+  const text = plan.last ? `${dest} 막차 ${fmt(plan.last.dep)}, ${fmt(seat(plan.leaveBy))}까지 자리에서 일어나기` : `${dest} 가는 길`;
+  if (navigator.share) { try { await navigator.share({ title: showOf().title, text, url }); return; } catch (x) { if (x.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(url); say("링크를 복사했어요. 대화창에 붙여 넣으세요.", 6000); }
+  catch (x) { say(`복사하지 못했어요. 이 주소를 직접 보내세요: ${url}`); }
+});
+// 받은 링크를 연다. 목록에 없는 공연·날짜·도시는 받아들이지 않는다. 내 도착지 기억은 바꾸지 않는다
+function openLink() {
+  const q = new URLSearchParams(location.search), s = SHOWS.find(s => s.id === q.get("s")), j = s ? s.dates.findIndex(d => d.d === q.get("d")) : -1;
+  if (!q.has("s")) return "";
+  if (j < 0) return "링크의 공연이 이미 끝났거나 목록에 없어요. 다른 공연을 골라 보세요.";
+  const end = Math.round(+q.get("end") / 10) * 10;
+  st.show = s.id; st.date = j; st.end = end >= 840 && end <= 1440 ? end : endFor(s, j);
+  if (VN[q.get("m")]) st.mode = q.get("m");
+  if (placeOf(q.get("to"))) st.dest = q.get("to");
+  return "";
+}
+
+function render() {
+  const show = showOf();
+  srcLink.parentElement.hidden = true;
+  if (!show) {
+    plan = wake = null; closed = false;
+    rHead.innerHTML = rBody.innerHTML = "";
+    layout(); mapSync(); return;
+  }
+  const dt = show.dates[st.date], venue = VENUES[show.venue], place = placeOf(st.dest), ex = Logic.exitOf(venue.seats);
+  const ctx = Logic.ctxOf(ROUTES, SUB, show.venue, dt.d);   // 공연장 → 허브 경로와 지하철 시각표(요일 종류)
+  closed = !Logic.canCalc(dt.d);
+  destField.hidden = endField.hidden = modeList.hidden = closed;
+  plan = place && !closed ? Logic.plan(Logic.cityOn(place, dt.d, TT, TR, st.mode, SUB), st.end, ex.mins, ctx) : null;
+  // 고른 수단에 막차가 없으면 다른 수단으로 가능한지 본다
+  const other = plan && st.mode !== "rec" && !plan.last ? Logic.plan(Logic.cityOn(place, dt.d, TT, TR, st.mode === "bus" ? "train" : "bus", SUB), st.end, ex.mins, ctx) : null;
+  datesEl.querySelectorAll("[data-date]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.date === st.date)));
+  cityList.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dest === st.dest)));
+  modeList.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === st.mode)));
+  endInput.value = st.end;
+  endHelp.textContent = (dt.start == null
+    ? "시작 시각이 확인되지 않아 22:00으로 잡았어요."
+    : `공연 길이는 ${lenOf(show) === show.run ? "등록된 " : ""}${hm(lenOf(show))}으로 잡았어요.`) + ` 퇴장\u00a0${ex.text}은 따로 더해요. 다르면 다이얼을 돌려 맞추세요.`;
+  endInput.setAttribute("aria-valuetext", fmt(st.end));
+  srcLink.href = show.src; srcLink.parentElement.hidden = !show.src;
+  barEl.hidden = !plan;
+  if (plan) barEl.innerHTML = plan.last ? `<span class="sr">${esc(place.name)} 막차 ${fmt(plan.last.dep)}, </span><b><i>${fmt(seat(plan.leaveBy))}</i>까지 일어나기</b>` : `<b>${plan.endBy == null ? "" : `<i>${fmt(plan.endBy)}</i>까지 일어나기`}</b>`;
+  [rHead.innerHTML, rBody.innerHTML] = closed ? ["", closedHTML(show, dt, venue)] : plan ? resultHTML(place, plan, ctx, dt, other) : ["", ""];
+  wake = rHead.querySelector(".bigT") ? (plan.last ? seat(plan.leaveBy) : plan.endBy) : null;
+  if (!hold && !dialRaf) dialAt = st.end;
+  leftText(); drawDial();
+  layout();
+  mapSync();
+}
+
+// ---------- 3D 지도 (three.js 전역 THREE) ----------
+const T = window.TERRAIN;
+const KX = 111.32 * Math.cos(T.lat0 * Math.PI / 180), KZ = 110.54;
+const toXZ = (lat, lon) => [(lon - T.lon0) * KX, -(lat - T.lat0) * KZ];
+const LIFT = 62, TOP = 2064;   // 가장 높은 칸(2,064m)의 점 높이. 실제 비율보다 과장했다
+const lift = e => LIFT * Math.pow(Math.max(0, e) / TOP, 0.85);
+const CELL = new Map(T.cells.map(c => [Math.round((c[0] - T.cells[0][0]) / T.step) + "," + Math.round((c[1] - T.cells[0][1]) / T.step), c[2]]));
+const elevAt = (x, z) => CELL.get(Math.round((x - T.cells[0][0]) / T.step) + "," + Math.round((z - T.cells[0][1]) / T.step));
+const CITY_DOT = 4;  // 도시 표시 점의 높이
+
+const noglEl = document.getElementById("nogl");
+const INK = 0x151515;   // 지도 위는 흑백만. 못 가는 길은 색이 아니라 점선으로 구분한다
+const lineR = { value: 1 };   // 경로 선의 반지름. 어느 거리에서 봐도 화면에서 같은 굵기가 되게 applyFlat이 맞춘다
+const TILT = 0.74;                                        // 입체일 때 기울기(라디안). 0이면 바로 위에서 내려다봄
+const TAN = Math.tan(16 * Math.PI / 180);                 // 시야각 32도의 절반
+let renderer = null, camera, scene, bounds, arc = null, arcKey = "", raf = 0, tw = null, cur = null, dots;   // cur: 고른 도착지 {name, x, z, h}
+const view = { x: 0, z: 0, d: 1000, az: 0, pol: TILT };   // 지금 카메라: 보는 곳, 거리, 도는 각, 기울기
+let dirty = true, flat = 0, flatTo = 0;                                 // 0 입체 ~ 1 평면. flatTo는 가려는 쪽
+let free = false, focused = "";                           // free: 손으로 움직인 상태. focused: 날아가 있는 핀
+const up3d = h => h * (1 - flat);                         // 펼치면 높이가 0이 된다
+let side = 0;   // 넓은 화면에서 안내 칸이 가리는 폭
+let domeXZ, domeH, domeEl, domePin, pillar, cityMk, cityEl, cityPin, vehEl, vbus, vtrain;
+
+try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" }); }
+catch (e) { renderer = null; }
+
+// 평평한 둥근 사각형(바닥에 눕힌 ShapeGeometry)
+function dotGeo(S, r) {
+  const h = S / 2, sh = new THREE.Shape();
+  sh.moveTo(-h + r, -h); sh.lineTo(h - r, -h); sh.quadraticCurveTo(h, -h, h, -h + r); sh.lineTo(h, h - r);
+  sh.quadraticCurveTo(h, h, h - r, h); sh.lineTo(-h + r, h); sh.quadraticCurveTo(-h, h, -h, h - r);
+  sh.lineTo(-h, -h + r); sh.quadraticCurveTo(-h, -h, -h + r, -h);
+  return new THREE.ShapeGeometry(sh, 4).rotateX(-Math.PI / 2);
+}
+
+function init3D() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  mapEl.appendChild(renderer.domElement);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(32, 1, 1, 6000);
+
+  // 점: 셀마다 2x2. 높은 땅일수록 점이 높고 크고 진하다. 낮은 땅은 희미하다. 북한은 한 단계 더 옅다
+  dots = new THREE.InstancedMesh(dotGeo(2.6, 0.5), new THREE.MeshBasicMaterial(), T.cells.length * 4);
+  dots.frustumCulled = false;
+  const m = new THREE.Matrix4(), col = new THREE.Color();
+  const LOW = new THREE.Color("#D2D2D2"), HIGH = new THREE.Color("#151515"), PAPER = new THREE.Color("#FBFBFB");
+  bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+  T.cells.forEach(([x, z, e, south], i) => {
+    for (let k = 0; k < 4; k++) {
+      const sx = k & 1 ? 1 : -1, sz = k & 2 ? 1 : -1, near = (a, b) => elevAt(x + a * T.step, z + b * T.step) ?? e;
+      const h = (9 * e + 3 * near(sx, 0) + 3 * near(0, sz) + near(sx, sz)) / 16;   // 이웃 칸과 섞어 능선이 계단지지 않게
+      const t = Math.min(1, Math.pow(h / 1400, 0.75)), size = 0.72 + 0.5 * t;
+      m.makeScale(size, 1, size).setPosition(x + sx * 2.5, lift(h), z + sz * 2.5);
+      col.copy(LOW).lerp(HIGH, t); if (!south) col.lerp(PAPER, 0.62);
+      dots.setMatrixAt(i * 4 + k, m); dots.setColorAt(i * 4 + k, col);
+    }
+    gx0 = Math.min(gx0, x); gx1 = Math.max(gx1, x); gz0 = Math.min(gz0, z); gz1 = Math.max(gz1, z);
+    if (south) { bounds.minX = Math.min(bounds.minX, x); bounds.maxX = Math.max(bounds.maxX, x); bounds.minZ = Math.min(bounds.minZ, z); bounds.maxZ = Math.max(bounds.maxZ, z); }
+  });
+  scene.add(dots);
+  // 바닥 격자선 75 간격 (옅은 회색)
+  const gp = [], PAD = 1500;   // 격자는 지도 밖까지 깔아 화면을 다 덮는다
+  for (let x = Math.floor((gx0 - PAD) / 75) * 75; x <= gx1 + PAD; x += 75) gp.push(x, -2, gz0 - PAD, x, -2, gz1 + PAD);
+  for (let z = Math.floor((gz0 - PAD) / 75) * 75; z <= gz1 + PAD; z += 75) gp.push(gx0 - PAD, -2, z, gx1 + PAD, -2, z);
+  scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(gp, 3)), new THREE.LineBasicMaterial({ color: 0xE9E9E9 })));
+
+  // 공연장 기둥과 이름표 (공연장이 바뀌면 placeDome이 옮김)
+  pillar = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 26, 12), new THREE.MeshBasicMaterial({ color: INK, depthTest: false }));
+  pillar.renderOrder = 2; scene.add(pillar);
+  domeEl = document.createElement("span");
+  domeEl.className = "lab dome";
+
+  // 고른 도착지 하나의 점과 이름표. 도착지를 고르면 mapSync가 옮겨 쓴다 (도시마다 만들지 않음)
+  const labels = document.createElement("div"); labels.id = "labels"; mapEl.appendChild(labels);
+  cityMk = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: INK, depthTest: false }));
+  cityMk.renderOrder = 2; cityMk.visible = false; scene.add(cityMk);
+  cityEl = document.createElement("span");
+  cityEl.className = "lab"; cityEl.style.pointerEvents = "none"; cityEl.setAttribute("aria-hidden", "true"); cityEl.hidden = true;
+  labels.appendChild(cityEl);
+  domePin = document.createElement("button"); domePin.type = "button";
+  domePin.className = "pin pin-dome";
+  domePin.innerHTML = '<svg viewBox="0 0 16 16"><path d="M6 12V3.5l7-1.5v8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="4.5" cy="12" r="2" fill="currentColor"/><circle cx="11.5" cy="10.5" r="2" fill="currentColor"/></svg>';
+  cityPin = document.createElement("button"); cityPin.type = "button";
+  cityPin.className = "pin pin-city"; cityPin.hidden = true;
+  cityPin.innerHTML = '<svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5M4.5 6.8V13h7V6.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  mapEl.append(domePin, cityPin);
+  // 핀: 올리거나 초점이 가면 설명이 펴지고, 누르면 날아간다. 다시 누르면 돌아온다
+  for (const [pin, lab, key] of [[domePin, domeEl, "dome"], [cityPin, cityEl, "city"]]) {
+    const open = on => { lab.classList.toggle("open", on); kick(); };
+    pin.addEventListener("pointerenter", () => open(true)); pin.addEventListener("pointerleave", () => open(document.activeElement === pin));
+    pin.addEventListener("focus", () => open(true)); pin.addEventListener("blur", () => open(false));
+    pin.addEventListener("click", () => {
+      if (focused === key) return setCam(camGoal(), false);
+      const o = key === "dome" ? domeXZ : cur;
+      setCam({ ...camGoal(), x: o.x, z: o.z, d: camGoal().d / 3.2 }, false); focused = key; free = true; syncBtns();
+    });
+  }
+  mapControls();
+  mapEl.appendChild(domeEl);
+  // 탈것: 직접 그린 SVG 아이콘(버스·기차 앞모습)
+  vehEl = document.createElement("div"); vehEl.className = "veh"; vehEl.setAttribute("aria-hidden", "true"); vehEl.hidden = true;
+  vehEl.innerHTML = '<svg class="vb" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#FFFFFF" stroke="#151515" stroke-width="1.8"/><path d="M8 6.5h8q1.5 0 1.5 1.5v8h-11V8q0-1.5 1.5-1.5zM6.5 11.5h11M9 16v1.8M15 16v1.8" fill="none" stroke="#151515" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="vt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#FFFFFF" stroke="#151515" stroke-width="1.8"/><path d="M10 5.5h4q2.5 0 2.5 2.5v7.5h-9V8q0-2.5 2.5-2.5zM7.5 11h9M9.5 15.5 8 18.5M14.5 15.5 16 18.5" fill="none" stroke="#151515" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  mapEl.appendChild(vehEl); vbus = vehEl.querySelector(".vb"); vtrain = vehEl.querySelector(".vt");
+  placeDome();
+
+  new ResizeObserver(resize).observe(mapEl);
+  document.addEventListener("visibilitychange", kick);
+  resize(); setCam(camGoal(), true);   // 처음에는 날아오지 않고 바로 놓는다
+}
+
+function placeDome() {
+  if (!pillar || !st.show) return;
+  const v = VENUES[showOf().venue], [x, z] = toXZ(v.lat, v.lon);
+  domeXZ = { x, z }; domeH = heightAt(x, z);
+  domeEl.innerHTML = `${esc(shortName(v.name))}<small>${v.seats == null ? "공연장" : `객석 ${money(v.seats)}석`}</small>`;
+  domePin.setAttribute("aria-label", `${v.name} 지도에서 가까이 보기`);
+  arcKey = "";                                            // 선을 새 공연장에서 다시 긋기
+  setCam(camGoal(), false);
+}
+const fitDist = (halfW, halfH) => Math.max(halfH / TAN, halfW / (TAN * (mapEl.clientWidth - side) / mapEl.clientHeight)) * 1.15;
+// 카메라 목표: 손으로 돌린 각은 없애고, 평면이면 바로 위에서 본다
+const goal = (x, z, d) => ({ x, z, d, az: 0, pol: flatTo ? 0 : TILT });
+function homeGoal() {
+  return goal((bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2, fitDist((bounds.maxX - bounds.minX) / 2 + 40, (bounds.maxZ - bounds.minZ) / 2 + 40));
+}
+// 땅 높이: 가장 가까운 칸. 섬이나 바닷가처럼 칸이 없으면 둘레에서 찾는다
+function heightAt(x, z) {
+  const e = elevAt(x, z); if (e != null) return lift(e);
+  let best = null, bd = 900;   // 30km 안
+  for (const c of T.cells) { const q = (c[0] - x) ** 2 + (c[1] - z) ** 2; if (q < bd) { bd = q; best = c; } }
+  return best ? lift(best[2]) : 0;
+}
+function cityPoint(key) {   // 시·군 위치. 고를 때 한 번만 계산한다
+  const c = placeOf(key), [x, z] = toXZ(c.lat, c.lon);
+  return { name: c.name, x, z, h: heightAt(x, z) };
+}
+function focusGoal(o) {
+  // 기울어진 시점에서 핀이 칸 밖으로 나가지 않게 여유를 더 둔다
+  return goal((domeXZ.x + o.x) / 2, (domeXZ.z + o.z) / 2, fitDist(Math.abs(domeXZ.x - o.x) / 2 + 70, Math.abs(domeXZ.z - o.z) / 2 + 70) * 1.3);
+}
+const camGoal = () => cur && domeXZ ? focusGoal(cur) : homeGoal();
+function applyView(v) {
+  const s = Math.sin(v.pol), c = Math.cos(v.pol), a = Math.sin(v.az), b = Math.cos(v.az);
+  camera.up.set(-a, 0, -b);   // 바로 위에서 봐도 북쪽이 위로 오게
+  camera.position.set(v.x + v.d * s * a, v.d * c, v.z + v.d * s * b);
+  camera.lookAt(v.x, 0, v.z); camera.updateMatrixWorld();
+}
+function applyFlat() {
+  const k = Math.max(0.001, 1 - flat);
+  dots.scale.y = k; if (arc) arc.obj.scale.y = k;
+  const px = 2 * TAN * view.d / mapEl.clientHeight;   // 화면 1px에 해당하는 지도 길이
+  lineR.value = 0.75 * px; pillar.scale.set(1.5 * px, k, 1.5 * px); cityMk.scale.setScalar(2.5 * px);   // 선 1.5px, 기둥 3px, 도착지 점 5px
+  if (domeXZ) pillar.position.set(domeXZ.x, up3d(domeH + 13), domeXZ.z);
+  if (cur) cityMk.position.set(cur.x, up3d(cur.h + CITY_DOT), cur.z);
+}
+
+// g로 날아간다. 손으로 움직인 상태는 풀린다
+function setCam(g, instant, dur = 1100) {
+  if (!renderer) return;
+  free = false; focused = "";
+  view.az = Math.atan2(Math.sin(view.az), Math.cos(view.az));   // 여러 바퀴 돌렸어도 가까운 쪽으로 돌아온다
+  if (instant || REDUCED) { tw = null; Object.assign(view, g); flat = flatTo; }
+  else tw = { t0: performance.now(), dur, a: { ...view }, b: g, f0: flat };
+  syncBtns(); kick();
+}
+
+// ---------- 지도 조작: 끌기, 확대, 펼치기 ----------
+const mapBtns = document.getElementById("mapBtns"), btnOf = k => mapBtns.querySelector(`[data-map="${k}"]`);
+const ZOOM_MAX = 5, zoomNow = () => camGoal().d / (tw ? tw.b.d : view.d);
+function syncBtns() {
+  const z = zoomNow();
+  btnOf("in").disabled = z >= ZOOM_MAX - 0.01; btnOf("out").disabled = z <= 1.01; btnOf("home").disabled = !free;
+  btnOf("flat").textContent = flatTo ? "입체로 세우기" : "평면으로 펼치기";
+  // 확대하기 전에는 위아래로 밀면 페이지가 움직이고, 확대한 뒤에는 한 손가락으로 지도를 민다
+  renderer.domElement.style.touchAction = z > 1.01 ? "none" : "pan-y";
+}
+const inLand = v => { v.x = Math.max(bounds.minX - 60, Math.min(bounds.maxX + 60, v.x)); v.z = Math.max(bounds.minZ - 60, Math.min(bounds.maxZ + 60, v.z)); return v; };
+// 거리를 d로 바꾼다. at(땅 위의 점)이 있으면 그 점이 화면에서 움직이지 않는다
+function zoomTo(d, at, smooth) {
+  const base = camGoal().d, from = tw ? tw.b : view;
+  if (d >= base * 0.99) { if (free) setCam(camGoal(), false); return; }
+  d = Math.max(base / ZOOM_MAX, d);
+  const k = d / from.d, to = { ...from, d };
+  if (at) { to.x = at.x + (from.x - at.x) * k; to.z = at.z + (from.z - at.z) * k; }
+  inLand(to);
+  if (smooth) setCam(to, false, 500); else { tw = null; Object.assign(view, to); flat = flatTo; kick(); }
+  free = true; focused = ""; syncBtns();
+}
+const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function groundAt(e) {
+  const b = mapEl.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), camera);
+  return ray.ray.intersectPlane(floor, new THREE.Vector3());
+}
+function mapControls() {
+  const cv = renderer.domElement, ptr = new Map();
+  let drag = null, pinch = null;
+  const gap = () => { const [a, b] = [...ptr.values()]; return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)); };
+  cv.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button) return;
+    ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId);
+    if (ptr.size === 2) { pinch = { gap: gap(), d: view.d }; drag = null; }
+    else if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+  });
+  cv.addEventListener("pointermove", e => {
+    if (!ptr.has(e.pointerId)) return;
+    ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) { if (ptr.size === 2) zoomTo(pinch.d * pinch.gap / gap()); return; }
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.moved) { drag.moved = true; mapEl.classList.add("dragging"); if (tw) { tw = null; flat = flatTo; } }
+    if (flatTo || zoomNow() > 1.01) {   // 평면이거나 확대했으면 민다
+      const u = 2 * view.d * TAN / mapEl.clientHeight, v = u / Math.cos(view.pol), a = Math.sin(view.az), b = Math.cos(view.az);
+      view.x -= dx * u * b + dy * v * a; view.z -= dy * v * b - dx * u * a; inLand(view);
+    } else {                            // 아니면 돌린다
+      view.az -= dx * 0.006; view.pol = Math.max(0.15, Math.min(1.15, view.pol - dy * 0.005));
+    }
+    free = true; focused = ""; syncBtns(); kick();
+  });
+  const end = e => {
+    ptr.delete(e.pointerId); mapEl.classList.remove("dragging");
+    if (pinch) { if (ptr.size < 2) pinch = null; return; }
+    const click = drag && !drag.moved && e.type === "pointerup"; drag = null;
+    if (click && focused) setCam(camGoal(), false);   // 빈 곳을 누르면 돌아온다
+  };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  // 휠: PC 배치에서는 지도 칸이 스크롤되지 않으니 바로 확대한다. 좁은 화면에서는 Ctrl·⌘나 확대한 뒤에만 써서 페이지 스크롤을 막지 않는다
+  const wide = matchMedia("(min-width: 900px)");
+  cv.addEventListener("wheel", e => {
+    if (!(wide.matches || e.ctrlKey || e.metaKey || zoomNow() > 1.01)) return;
+    e.preventDefault();
+    zoomTo(view.d * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.01 : 0.004)), groundAt(e));
+  }, { passive: false });
+  mapBtns.hidden = false;
+  mapBtns.addEventListener("click", e => {
+    const k = e.target.closest("[data-map]")?.dataset.map, d = tw ? tw.b.d : view.d;
+    if (k === "in") zoomTo(d / 1.6, null, true);
+    else if (k === "out") zoomTo(d * 1.6, null, true);
+    else if (k === "home") setCam(camGoal(), false);
+    else if (k === "flat") {
+      const keep = free && zoomNow() > 1.01 ? { x: view.x, z: view.z, d: view.d } : null;   // 확대해 보던 곳은 그대로 둔다
+      flatTo = flatTo ? 0 : 1;
+      setCam({ ...camGoal(), ...keep }, false, 1400); free = !!keep; syncBtns();
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && free && (document.activeElement === document.body || document.activeElement.closest(".mapbox"))) setCam(camGoal(), false);
+  });
+}
+
+function resize() {
+  const w = mapEl.clientWidth, h = mapEl.clientHeight;
+  if (!w || !h || !renderer) return;
+  renderer.setSize(w, h, false);
+  side = WIDE.matches ? 460 : 0;
+  camera.setViewOffset(w, h, side / 2, 0, w, h);
+  if (!free) { if (tw) tw.b = camGoal(); else Object.assign(view, camGoal()); }   // 날아가는 중이면 새 목표로 이어 가고, 손으로 맞춘 화면은 유지한다
+  applyView(view); applyFlat(); renderer.render(scene, camera); placeLabels(); syncBtns();
+  kick();
+}
+
+const lineMat = window.THREE && new THREE.MeshBasicMaterial({ color: INK, depthTest: false });   // 산에 가려 끊겨 보이지 않게. 한 번만 만들어 계속 쓴다
+if (lineMat) lineMat.onBeforeCompile = m => { m.uniforms.lineR = lineR; m.vertexShader = "uniform float lineR;\n" + m.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = position + normal * (lineR - 1.0);"); };
+// 고른 도착지로 가는 호. 호는 도착지나 갈 수 있는지 상태가 바뀔 때만 다시 만든다
+function clearArc() {
+  if (!arc) return;
+  scene.remove(arc.obj);
+  arc.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  arc = null;
+}
+// 그려지는 정도 k(0~1). 갈 수 있으면 실선을 앞에서부터 그리고, 못 가면 점선을 하나씩 켠다
+function growArc(k) {
+  if (arc.tube) { const n = arc.tube.geometry.index.count; arc.tube.geometry.setDrawRange(0, Math.floor(n * k / 3) * 3); }
+  arc.dashes.forEach((d, i) => { d.visible = i < Math.round(arc.dashes.length * k); });
+}
+function setArc(reach, veh) {
+  const key = cur.name + (reach ? "1" : "0") + (veh || "-");   // 탈것 수단이 바뀌면 선을 다시 그리고 나서 출발
+  if (arcKey === key) return;
+  arcKey = key;
+  clearArc();
+  const o = cur;
+  const A = new THREE.Vector3(domeXZ.x, domeH + 4, domeXZ.z), B = new THREE.Vector3(o.x, o.h + CITY_DOT, o.z);
+  const M = A.clone().lerp(B, 0.5); M.y = Math.max(A.y, B.y) + 10 + A.distanceTo(B) * 0.16;
+  const mat = lineMat, curve = new THREE.CatmullRomCurve3([A, M, B]);
+  const obj = new THREE.Group();
+  let tube = null; const dashes = [];
+  if (reach) { tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 1, 8, false), mat); tube.renderOrder = 1; obj.add(tube); }
+  else {
+    const P = curve.getSpacedPoints(72);   // 36개 점선: 한 칸 그리고 한 칸 비움
+    for (let i = 0; i < 36; i++) {
+      const d = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.slice(2 * i, 2 * i + 2)), 2, 1, 8, false), mat);
+      d.renderOrder = 1; dashes.push(d); obj.add(d);
+    }
+  }
+  scene.add(obj);
+  arc = { obj, tube, dashes, curve, veh, t0: REDUCED ? null : performance.now(), vehT0: null };   // vehT0: 선이 다 그려진 시각(탈것 출발 기준)
+  growArc(REDUCED ? 1 : 0);
+  kick();
+}
+
+function mapSync() {
+  if (!renderer || !scene) return;
+  pillar.visible = !!domeXZ; domePin.hidden = domeEl.hidden = !domeXZ;
+  if (!cur || !domeXZ || closed) { cityMk.visible = false; cityEl.hidden = true; cityPin.hidden = true; clearArc(); arcKey = ""; kick(); return; }
+  const reach = !!(plan && plan.last);
+  const veh = reach ? (plan.last.train ? "train" : "bus") : null;   // 탈것: 막차의 수단. 옆의 안내와 같은 차
+  cityMk.visible = true; cityEl.hidden = false; cityPin.hidden = false;
+  cityEl.innerHTML = `${esc(cur.name)}<small>${reach ? `막차 ${fmt(plan.last.dep)}` : "탈 수 있는 차 없음"}</small>`;
+  cityEl.classList.add("sel");
+  cityPin.setAttribute("aria-label", `${cur.name} 지도에서 가까이 보기`);
+  setArc(reach, veh); kick();
+}
+
+// 핀(28px, 끝이 점 위에 닿음)과 이름표(핀 바로 위)를 지도 칸 안에 밀어 넣는다
+function placeLabels() {
+  const w = mapEl.clientWidth, h = mapEl.clientHeight;
+  const put = (pin, lab, x, y, z) => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    if (v.z > 1) { pin.style.visibility = lab.style.visibility = "hidden"; return; }
+    // 핀은 실제 투영 위치에 두고 칸 밖이면 이름표와 함께 숨긴다. 이름표는 칸 가장자리에서 안으로 민다
+    const px = (v.x + 1) / 2 * w, py = (1 - v.y) / 2 * h;
+    const inside = px >= 0 && px <= w && py >= 0 && py <= h;
+    pin.style.visibility = inside ? "visible" : "hidden";
+    pin.style.transform = `translate(${(px - 14).toFixed(1)}px, ${(py - 28).toFixed(1)}px)`;
+    const lw = lab.offsetWidth, lh = lab.offsetHeight, mx = Math.max(14, lw / 2) + 8, top = 28 + 6 + lh + 8;
+    const beside = py < top, right = px + 20 + lw < w - side;   // 위에 자리가 없으면 핀 옆에 둔다
+    let ax = beside ? px + (right ? 1 : -1) * (20 + lw / 2) : Math.min(Math.max(px, mx), w - side - mx), ay = beside ? py + 20 + lh / 2 : Math.min(py, h - 8);
+    if (!side && ay - 34 - lh < 62) ax = Math.max(68 + lw / 2, Math.min(w - 68 - lw / 2, ax));   // 휴대폰: 위쪽 둥근 단추 밑으로 들어가지 않게
+    lab.style.visibility = inside ? "visible" : "hidden";
+    lab.style.transform = `translate(${(ax - lw / 2).toFixed(1)}px, ${(ay - 34 - lh).toFixed(1)}px)`;
+  };
+  if (!domeXZ) return;
+  put(domePin, domeEl, domeXZ.x, up3d(domeH + 26), domeXZ.z);   // 기둥 꼭대기
+  if (cur) put(cityPin, cityEl, cur.x, up3d(cur.h + CITY_DOT), cur.z);
+}
+
+// 탈것: 막차의 수단이 선을 따라 달린다. 공연장 핀과 도착지 핀 앞 구간(4%~84%)만 달리고 양 끝에서 옅어져 핀을 가리지 않는다.
+// 4초에 한 번, 양 끝에서 천천히 출발·정지. 장식이므로 aria-hidden. 탈 차가 없거나 선이 그려지는 중이면 숨긴다. 동작 줄이기면 선 중간에 멈춘다
+function placeVehicle() {
+  if (!arc || !arc.veh || (!REDUCED && arc.vehT0 == null)) { vehEl.hidden = true; return; }
+  const p = REDUCED ? 0.5 : ((performance.now() - arc.vehT0) % 4000) / 4000, e = REDUCED ? 0.5 : 0.5 - 0.5 * Math.cos(Math.PI * p);
+  const s = 0.04 + 0.8 * e;   // 핀 바로 앞에서 멈춘다
+  const w = mapEl.clientWidth, h = mapEl.clientHeight;
+  const at = u => { const v = arc.curve.getPointAt(Math.min(1, Math.max(0, u))); v.y = up3d(v.y); v.project(camera); return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, z: v.z }; };
+  const a = at(s);
+  const inside = a.z <= 1 && a.x >= 0 && a.x <= w && a.y >= 0 && a.y <= h;
+  vehEl.hidden = !inside;
+  if (!inside) return;
+  // 공연장 핀과 도착지 핀 근처(60px, 짧은 선은 그 20% 안)에서는 옅게 해서 핀을 가리지 않게 한다
+  const pinGap = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera), q = { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h }; return Math.hypot(a.x - q.x, a.y - q.y); };
+  const g1 = pinGap(domeXZ.x, up3d(domeH + 26), domeXZ.z), g2 = cur ? pinGap(cur.x, up3d(cur.h + CITY_DOT), cur.z) : g1;
+  const fade = Math.min(60, (g1 + g2) * 0.2);   // 휴대폰처럼 선이 짧으면 옅어지는 구간도 줄인다
+  const clear = Math.max(0, Math.min(1, (Math.min(g1, g2) - fade) / (fade / 2)));
+  vehEl.style.opacity = (REDUCED ? 1 : Math.min(1, 5 * Math.sin(Math.PI * p))) * clear;
+  vehEl.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px) translate(-50%, -50%)`;
+  vbus.toggleAttribute("hidden", arc.veh !== "bus"); vtrain.toggleAttribute("hidden", arc.veh !== "train");   // SVG 요소는 hidden 속성 프로퍼티가 없어서 속성으로 바꾼다
+}
+
+function frame() {
+  raf = 0;
+  if (document.hidden || !mapEl.clientHeight) return;   // 지도가 없는 단계에서는 쉰다
+  const draw = dirty || tw || (arc && arc.t0 != null); dirty = false;   // 탈것만 움직일 때는 지도를 다시 그리지 않는다(휴대폰 배터리)
+  if (tw) {
+    const k = Math.min(1, (performance.now() - tw.t0) / tw.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    for (const q of ["x", "z", "az", "pol"]) view[q] = tw.a[q] + (tw.b[q] - tw.a[q]) * e;
+    view.d = tw.a.d * Math.pow(tw.b.d / tw.a.d, e);   // 거리는 비율로 줄여야 확대 속도가 고르게 보인다
+    flat = tw.f0 + (flatTo - tw.f0) * e;
+    if (k >= 1) tw = null;
+  }
+  if (draw) { applyView(view); applyFlat(); }
+  if (arc && arc.t0 != null) { const k = Math.min(1, (performance.now() - arc.t0) / 900); growArc(k); if (k >= 1) { arc.t0 = null; arc.vehT0 = performance.now(); } }   // 도착지를 고른 뒤 0.9초
+  if (draw) { renderer.render(scene, camera); placeLabels(); }
+  placeVehicle();
+  if (tw || (arc && !REDUCED && (arc.t0 != null || arc.veh))) raf = requestAnimationFrame(frame);   // 움직이는 것이 없으면 쉰다. kick이 깨운다
+}
+function kick() { dirty = true; if (renderer && !raf && !document.hidden) raf = requestAnimationFrame(frame); }
+
+const linkMsg = openLink();
+if (renderer && SHOWS.length) {
+  try { init3D(); }
+  catch (e) { console.error(e); renderer = null; }
+}
+if (!renderer) noglEl.hidden = false;
+// 저장된 도착지가 지금 목록에 있을 때만 미리 고른다 (3D 준비 뒤에 맞춘다)
+{
+  let saved = null; try { saved = localStorage.getItem(DEST_KEY); } catch (e) {}
+  const key = st.dest || saved;   // 받은 링크의 도착지가 먼저
+  if (key && placeOf(key)) { st.dest = key; st.sido = placeOf(key).sido; cur = cityPoint(key); if (renderer) setCam(camGoal(), true); }
+}
+
+document.getElementById("at").textContent = window.SHOWS_AT; document.getElementById("subs").textContent = SUBS;
+drawShows();
+if (SHOWS.length) { if (st.show) drawDates(); drawDest(); render(); dialAt = st.end; if (st.show) showStep(st.dest && !closed ? 3 : 2); mark("replaceState", 0); if (linkMsg) document.getElementById("count").textContent = linkMsg; else if (st.step === 1 && WIDE.matches) qEl.focus(); }
+else document.getElementById("count").textContent = "앞으로 열릴 공연 자료가 없어요. 공연 목록을 갱신해야 해요.";
+// 디버그용. 모든 시·군이 지도 칸 안에 들어오는지 확인할 때 쓴다
+// checkPins(공연 id): 그 공연장에서 시·군 각각 도착지를 골랐을 때 공연장 핀과 도착지 핀이 지도 칸 안에 있는지 본다. 벗어난 곳은 fails에 남는다
+window.__app = { state: st, go, view, flat: () => flat, render, setShow, setDest, PL, SHOWS, VENUES, checkPins: showId => {
+  if (!renderer) return { error: "no-gl" };
+  const saveDest = st.dest, saveShow = st.show, w = mapEl.clientWidth, h = mapEl.clientHeight, fails = [];
+  setShow(showId);
+  for (const p of PL) {
+    const c = cityPoint(p.key), g = focusGoal(c);
+    applyView(g);
+    for (const [nm, x, y, z] of [["공연장", domeXZ.x, up3d(domeH + 26), domeXZ.z], ["도착지", c.x, up3d(c.h + CITY_DOT), c.z]]) {
+      const v = new THREE.Vector3(x, y, z).project(camera), px = (v.x + 1) / 2 * w, py = (1 - v.y) / 2 * h;
+      if (!(px >= 0 && px <= w && py >= 0 && py <= h)) fails.push(`${p.name}(${p.key}) ${nm}`);
+    }
+  }
+  st.show = saveShow; setShow(saveShow);
+  if (saveDest) setDest(saveDest); else { cur = null; drawDest(); render(); }
+  return { w, h, total: PL.length, fails };
+}, inView: () => {
+  if (!renderer) return -1;
+  applyView(homeGoal());
+  return PL.filter(p => { const [x, z] = toXZ(p.lat, p.lon), v = new THREE.Vector3(x, 0, z).project(camera); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; }).length;
+} };
+</script>
+</body>
+</html>
