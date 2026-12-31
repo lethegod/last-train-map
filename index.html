@@ -63,12 +63,12 @@
   .top h1 { margin: 0 auto 0 4px; font: 800 20px/1.2 var(--head); letter-spacing: -.02em; }
   .bar { margin: 0 auto; font-size: 16px; font-weight: 600; text-align: center; }
   .bar i { font: 800 19px/1 var(--head); color: var(--amber); }
-  .wrap[data-step="1"] #back, .wrap[data-step="1"] #share, .wrap[data-step="2"] #share, .wrap:not([data-step="1"]) .top h1, .wrap:not([data-step="4"]) .bar { display: none; }
+  .wrap[data-step="1"] #back, .wrap[data-step="1"] #share, .wrap[data-step="2"] #share, .wrap:not([data-step="1"]) .top h1, .wrap:not(.past) .bar { display: none; }
   .wrap:not([data-step="1"]) #share { margin-left: auto; }
 
   /* ---------- 안내 칸 ---------- */
   .panel { position: relative; z-index: 1; display: flex; flex-direction: column; padding: 0 20px 28px; }
-  /* 단계마다 볼 것만 남긴다. 3과 4는 넓은 화면에서 한 번에 보인다 */
+  /* 단계마다 볼 것만 남긴다 */
   .wrap:not([data-step="1"]) #showField, .wrap:not([data-step="2"]) #dates, .wrap:not([data-step="2"]) #destField,
   .wrap[data-step="1"] #result, .wrap[data-step="2"]:not(.closed) #result { display: none; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -196,7 +196,7 @@
     .panel { flex: 1; margin-top: -14px; }
     #next { margin-top: auto; } #destField { margin-bottom: 24px; }
     .top { position: fixed; inset: 0 0 auto; pointer-events: none; transition: background-color .2s; } .top > * { pointer-events: auto; }
-    .scrolled .top, .wrap[data-step="4"] .top { background: var(--bg); }   /* 내용이 밑으로 지나갈 때만 바탕을 깐다 */
+    .scrolled .top { background: var(--bg); }   /* 내용이 밑으로 지나갈 때만 바탕을 깐다 */
     .map::after { content: ""; position: absolute; inset: auto 0 0; height: 64px; background: linear-gradient(rgba(251,251,251,0), var(--bg)); pointer-events: none; }
     .lab { font-size: 12px; padding: 2px 8px; }
     .wrap[data-step="1"] :is(.lab, .pin, .veh) { display: none; }   /* 앱 이름과 겹치지 않게 */
@@ -207,9 +207,6 @@
     .mapBtns { display: none; left: 16px; bottom: 26px; }
     .bigmap .mapBtns { display: flex; }
     .wrap.bigmap .map { height: 68vh; }
-    .wrap[data-step="4"] .mapbox, .wrap[data-step="3"] .s4, .wrap[data-step="4"] .s3, .wrap[data-step="4"] #rHead, .wrap[data-step="4"] #endField, .wrap[data-step="4"] #modeList, .wrap[data-step="4"] #next, .wrap[data-step="3"] .foot { display: none; }
-    .wrap[data-step="4"] .panel { margin-top: 0; padding-top: 78px; }
-    .wrap[data-step="4"] .card h2.go { font-size: 24px; }
     html { scroll-padding: 76px 0 96px; }
   }
   @media (max-width: 359px) { .bigT { font-size: 74px; } .chip { padding: 0 12px; } }
@@ -223,7 +220,7 @@
     .wrap[data-step="1"] .panel { bottom: auto; max-height: calc(100vh - 40px); }   /* 첫 화면은 검색창만큼만 */
     .top { position: sticky; top: 0; margin: 0 -24px; padding: 14px 18px 6px; } .scrolled .top { background: var(--raise); }
     .top .round { box-shadow: none; background: var(--page); } .top .round:hover { background: var(--ink); }
-    .bar, .wrap[data-step="3"] #next, .wrap[data-step="4"] #next { display: none !important; }
+    .bar { display: none !important; }
     #rHead { margin-top: -46px; padding: 0 30px; }
     .dial { margin: 8px -24px 0; }
     .float { bottom: 0; }
@@ -291,7 +288,6 @@
     <button type="button" id="next" class="btn float"></button>
     <p id="sent" class="sent" role="status"></p>
     <p class="foot">출처: (재)예술경영지원센터 공연예술통합전산망(<a href="https://www.kopis.or.kr" target="_blank" rel="noopener">www.kopis.or.kr</a>), <span id="at"></span> 기준. 국토교통부 TAGO(버스·열차·지하철 시각). 경로 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자(ODbL).</p>
-    <p class="foot"><a id="srcLink" href="#" target="_blank" rel="noopener">고른 공연의 예매처</a></p>
   </main>
 </div>
 
@@ -347,7 +343,7 @@ const modeList = document.getElementById("modeList");
 const showField = document.getElementById("showField"), destField = document.getElementById("destField"), endField = document.getElementById("endField"), panel = document.querySelector(".panel");
 const nextBtn = document.getElementById("next"), barEl = document.getElementById("bar"), sentEl = document.getElementById("sent"), mapBig = document.getElementById("mapBig");
 const endInput = document.getElementById("end"), dialEl = document.getElementById("dial"), endHelp = document.getElementById("endHelp");
-const resultEl = document.getElementById("result"), rHead = document.getElementById("rHead"), rBody = document.getElementById("rBody"), srcLink = document.getElementById("srcLink");
+const resultEl = document.getElementById("result"), rHead = document.getElementById("rHead"), rBody = document.getElementById("rBody");
 const shortName = n => { const k = n.match(/KSPO DOME|고척스카이돔|인스파이어|킨텍스/); return k ? k[0].replace("KSPO DOME", "KSPO돔") : n.length > 14 ? n.slice(0, 13) + "…" : n; };
 const md = d => d.slice(5).split("-").map(Number).join(".");
 const norm = t => t.toLowerCase().replace(/\s+/g, "");
@@ -420,13 +416,13 @@ cityList.addEventListener("click", e => { const b = e.target.closest("[data-dest
 modeList.addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) { st.mode = b.dataset.mode; render(); } });
 endInput.addEventListener("input", () => { const from = dialAt; st.end = +endInput.value; render(); spin(st.end, 260, from); });
 
-// ---------- 단계: 1 공연 → 2 갈 곳 → 3 일어날 시각 → 4 가는 순서(넓은 화면은 3에서 함께 보인다) ----------
+// ---------- 단계: 1 공연 → 2 갈 곳 → 3 일어날 시각과 가는 순서 ----------
 const WIDE = matchMedia("(min-width: 900px)");
 const toTop = () => { panel.scrollTop = 0; scrollTo(0, 0); };
 // 갈 수 없는 단계면 갈 수 있는 앞 단계로 바꾼다
-const canStep = n => !st.show ? 1 : !plan && n > 2 ? 2 : n === 4 && (WIDE.matches || !rBody.querySelector("ol.steps.main")) ? 3 : Math.min(4, Math.max(1, n || 1));
+const canStep = n => !st.show ? 1 : !plan && n > 2 ? 2 : Math.min(3, Math.max(1, n || 1));
 function focusHead() {   // 지금 단계의 제목으로 초점을 옮긴다
-  const at = { 1: showField, 2: closed ? datesEl : destField, 3: rHead, 4: rBody }[st.step], h = [...at.querySelectorAll("legend, .lead, h2, .picked")].find(e => e.offsetParent);
+  const at = { 1: showField, 2: closed ? datesEl : destField, 3: rHead }[st.step], h = [...at.querySelectorAll("legend, .lead, h2, .picked")].find(e => e.offsetParent);
   if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
 }
 function showStep(n) {
@@ -444,15 +440,18 @@ addEventListener("popstate", e => showStep(e.state?.step));
 document.getElementById("back").addEventListener("click", () => { if (history.state?.n) history.back(); else { showStep(st.step - 1); mark("replaceState", 0); } });
 nextBtn.addEventListener("click", () => go(st.step + 1));
 WIDE.addEventListener("change", () => { layout(); if (!document.activeElement.offsetParent) focusHead(); });
-const onScroll = () => wrap.classList.toggle("scrolled", (WIDE.matches ? panel.scrollTop : scrollY) > (WIDE.matches ? 8 : 90));
+const onScroll = () => {
+  wrap.classList.toggle("scrolled", (WIDE.matches ? panel.scrollTop : scrollY) > (WIDE.matches ? 8 : 90));
+  const big = st.step === 3 && rHead.querySelector(".bigT"); wrap.classList.toggle("past", !!big && big.getBoundingClientRect().bottom < 64);   // 큰 시각이 위로 지나가면 위 단추 줄에 남긴다
+};
 addEventListener("scroll", onScroll, { passive: true }); panel.addEventListener("scroll", onScroll, { passive: true });
 
 function layout() {
   st.step = canStep(st.step);
   wrap.dataset.step = st.step; wrap.classList.toggle("closed", closed);
-  nextBtn.hidden = st.step === 1 || closed || (st.step === 3 && !rBody.querySelector("ol.steps.main"));
-  nextBtn.disabled = st.step === 2 && !plan;
-  nextBtn.textContent = st.step === 3 ? "가는 순서 보기" : plan ? `${placeOf(st.dest).name} 막차 보기` : "갈 곳을 골라 주세요";
+  nextBtn.hidden = st.step !== 2 || closed;
+  nextBtn.disabled = !plan;
+  nextBtn.textContent = plan ? `${placeOf(st.dest).name} 막차 보기` : "갈 곳을 골라 주세요";
   // 화면 낭독기에는 결과 한 문장만 읽어 준다
   document.getElementById("say").textContent = st.step < 3 ? "" : [".lead", ".big"].map(q => rHead.querySelector(q)?.textContent.trim()).filter(Boolean).join(" ");
   onScroll();
@@ -576,7 +575,7 @@ function nearHTML(place, p, dt, ctx) {
     const r = Logic.plan(c, st.end, p.door - st.end, ctx);
     if (r.last) out.push(`<button type="button" class="near" data-near="${esc(q.key)}"><span>${esc(q.key)}<small>${esc(place.name)}에서 직선 ${Math.round(d)}km</small></span><b>막차 ${fmt(r.last.dep)}</b></button>`);
   }
-  return out.length ? `<section class="card s3"><h2>가까운 곳까지 가는 막차</h2>${out.join("")}<p class="help">내린 뒤 ${esc(place.name)}까지 가는 길은 계산하지 않았어요. 택시나 마중을 먼저 알아보세요.</p></section>` : "";
+  return out.length ? `<section class="card"><h2>가까운 곳까지 가는 막차</h2>${out.join("")}<p class="help">내린 뒤 ${esc(place.name)}까지 가는 길은 계산하지 않았어요. 택시나 마중을 먼저 알아보세요.</p></section>` : "";
 }
 resultEl.addEventListener("click", e => { const b = e.target.closest("[data-near]"); if (b) { setDest(b.dataset.near); toTop(); const h = rHead.querySelector(".lead"); h.tabIndex = -1; h.focus({ preventScroll: true }); } });
 // 지금이 공연일 0시부터 몇 분째인지. 공연 당일(다음 날 새벽 4시까지)이 아니면 null
@@ -584,7 +583,7 @@ const nowMin = d => { const [y, m, day] = d.split("-").map(Number), t = Math.flo
 // 탈 차가 없을 때: 일어날 시각과 가는 순서(아직 바꿀 수 있는 것) → 가까운 시·군 → 첫차 순서로 보인다
 function noCarHTML(place, p, other, near, dt, ctx) {
   const modeName = VN[st.mode], door = p.door, now = nowMin(dt.d);
-  const altNote = other && other.last ? `<p class="note s3">${other.last.metro ? "전철" : VN[other.last.train ? "train" : "bus"]}로는 ${fmt(seat(other.leaveBy))}까지 자리에서 일어나면 ${esc(other.last.from)} ${fmt(other.last.dep)} 차를 탈 수 있어요.</p>` : "";
+  const altNote = other && other.last ? `<p class="note">${other.last.metro ? "전철" : VN[other.last.train ? "train" : "bus"]}로는 ${fmt(seat(other.leaveBy))}까지 자리에서 일어나면 ${esc(other.last.from)} ${fmt(other.last.dep)} 차를 탈 수 있어요.</p>` : "";
   let lead, body = "", steps = "";
   if (p.count === 0 && st.mode === "train" && TR && TR.partial && place.train.length && !TR.days[place.key]) { lead = `${place.name}행 열차 시간표는 준비 중이에요`; body = "지금은 버스로만 계산할 수 있어요."; }
   else if (p.count === 0) lead = `${place.name}까지 바로 가는 ${modeName} 시간표가 없어요`;
@@ -598,18 +597,22 @@ function noCarHTML(place, p, other, near, dt, ctx) {
     if (dt.start != null && p.endBy <= dt.start) body = `마지막 차(${car})를 타려면 공연이 시작하기 전에 떠나야 해요.`;
     else if (now != null && now > p.endBy) body = `마지막 차(${car})를 타려면 ${fmt(p.endBy)}에는 일어나야 했어요.`;
     else {
-      steps = `<section class="card s4"><h2 class="go">${esc(place.name)}까지 가는 순서</h2><ol class="steps main">${stepsHTML(place, ctx, c.leave, c)}</ol></section>`;
+      steps = `<section class="card"><h2 class="go">${esc(place.name)}까지 가는 순서</h2><ol class="steps main">${stepsHTML(place, ctx, c.leave, c)}</ol></section>`;
       body = `<span class="big"><span class="bigT">${Logic.clock(p.endBy)}</span><span>까지 일어나세요</span></span> 공연이 끝나기 ${hm(st.end - p.endBy)} 전에 자리에서 일어나면 ${car} 차를 탈 수 있어요.`;
     }
   }
-  const first = p.first ? `<section class="card s3"><h2>첫차</h2><p class="bus">${fmt(p.first.dep)} ${esc(p.first.from)} 출발 → ${esc(p.first.to ?? place.name)} 도착, ${esc(p.first.cls)} ${money(p.first.fare)}원</p></section>` : "";
+  const first = p.first ? `<section class="card"><h2>첫차</h2><p class="bus">${fmt(p.first.dep)} ${esc(p.first.from)} 출발 → ${esc(p.first.to ?? place.name)} 도착, ${esc(p.first.cls)} ${money(p.first.fare)}원</p></section>` : "";
   return [`<section class="sign" aria-label="막차 결과"><h2 class="lead">${lead}</h2>${body ? `<p class="bus">${body}</p>` : ""}</section>`, steps + altNote + near + first];
 }
+// 차 예매 버튼: 안내하는 차의 종류대로 하나씩, 첫 버튼만 진하게. 전철은 예매가 없다
+const BTN = { bus: `<a class="btn" href="https://www.kobus.co.kr/main.do" target="_blank" rel="noopener">고속버스 예매하러 가기</a>`, sub: `<a class="btn" href="https://txbus.t-money.co.kr/main.do" target="_blank" rel="noopener">시외버스 예매하러 가기</a>`, train: `<a class="btn" href="https://www.korail.com/" target="_blank" rel="noopener">열차 예매하러 가기</a>` };
+const carBtns = cars => [...new Set(cars.filter(Boolean).map(kindOf))].filter(k => BTN[k]).map((k, i) => BTN[k].replace('class="btn"', i ? 'class="btn alt"' : 'class="btn float"')).join("");
+const srcBtn = () => showOf().src ? `<a class="btn${closed ? "" : " alt"}" id="srcLink" href="${esc(showOf().src)}" target="_blank" rel="noopener">공연 예매처 보기</a>` : "";
 // 시간표가 없는 날짜(Logic.canCalc): 공연 정보만 보이고 막차는 계산하지 않는다
 function closedHTML(show, dt, venue) {
   return `<section class="card" aria-label="공연 정보"><h2>공연 정보</h2><p class="bus"><b>${esc(show.title)}</b><br>${esc(venue.name)}<br>${esc(dateLabel(dt.d, dt.start))}</p></section>
     <p class="note">${Logic.isFeast(dt.d) ? "명절 연휴에는 버스와 열차가 평소와 다르게 다녀서 막차를 알려드리지 않아요. 예매 사이트에서 확인하세요." : `이 날은 아직 막차를 알려드리지 않아요. 지금은 ${md(Logic.calcTo(TT))} 공연까지 알려드리고, 새 시간표가 나오면 뒤 날짜도 열려요.`}</p>
-    ${show.src ? `<a class="btn" href="${esc(show.src)}" target="_blank" rel="noopener">공연 예매처 보기</a>` : ""}`;
+    ${srcBtn()}`;
 }
 // 여유 시간: 공연 당일에는 지금부터, 그 전에는 예상 퇴장 시각부터
 function leftText() {
@@ -620,8 +623,8 @@ function leftText() {
 }
 setInterval(leftText, 20000);
 function resultHTML(place, p, ctx, dt, other) {
-  const check = Logic.isHoliday(dt.d) ? "" : `<p class="note check s4">실제 시각은 시간표와 다를 수 있어요. 예매 사이트에서 막차를 꼭 확인하세요.</p>`;   // 공휴일에는 큰 시각 아래에 따로 알린다
-  if (!p.last) { const [top, rest] = noCarHTML(place, p, other, other && other.last ? "" : nearHTML(place, p, dt, ctx), dt, ctx); return [top, rest + (p.endBy == null ? "" : check) + `<div class="s3">${gapNote(place)}</div>`]; }
+  const check = Logic.isHoliday(dt.d) ? "" : `<p class="note check">실제 시각은 시간표와 다를 수 있어요. 예매 사이트에서 막차를 꼭 확인하세요.</p>`;   // 공휴일에는 큰 시각 아래에 따로 알린다
+  if (!p.last) { const btns = carBtns([p.endCar, other && other.last]), [top, rest] = noCarHTML(place, p, other, other && other.last ? "" : nearHTML(place, p, dt, ctx), dt, ctx); return [top, rest + (btns && check + btns) + srcBtn() + gapNote(place)]; }
   const notes = [], a = p.last.dep + p.last.mins;
   if (p.ok.length === 1) notes.push(`탈 수 있는 차가 이 한 대뿐이에요.`);
   if (a >= 1440 && a <= 1770) notes.push(`도착하면 시내 교통이 끊겼을 수 있어요. 택시나 마중을 미리 준비하세요.`);
@@ -631,16 +634,13 @@ function resultHTML(place, p, ctx, dt, other) {
       ${p.leaveBy - p.door < 10 ? `<p class="tight">빠듯해요. 공연이 조금만 늦게 끝나도 놓칠 수 있어요.</p>` : ""}
       ${Logic.isHoliday(dt.d) ? `<p class="holi" role="note">공휴일이라 버스·열차 시각이 다를 수 있어요. 예매 화면에서 꼭 확인하세요.</p>` : ""}
     </section>`;
-  let h = `<section class="tray todo s3" aria-label="막차"><h2 class="cap">막차 <span>${kindName(p.last)} ${fareOf(p.last)}</span></h2><div class="in"><p><b>${Logic.clock(p.last.dep)}</b>${esc(p.last.from)}${day(p.last.dep)}</p><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M12 5l5 5-5 5"/></svg><p><b>${Logic.clock(a)}</b>${esc(p.last.to ?? place.name)}${day(a)}</p></div></section>
-    <div class="s4"><section class="card"><h2 class="go">${esc(place.name)}까지 가는 순서</h2><ol class="steps main">${stepsHTML(place, ctx, p.leaveBy, p.last)}</ol>${notes.map(n => `<p class="note">${n}</p>`).join("")}</section>`;
-  // 예매 버튼: 탈 수 있는 차 종류에 맞춰 고르고, 막차의 종류를 먼저
-  const BTN = { bus: `<a class="btn" href="https://www.kobus.co.kr/main.do" target="_blank" rel="noopener">고속버스 예매하러 가기</a>`, sub: `<a class="btn" href="https://txbus.t-money.co.kr/main.do" target="_blank" rel="noopener">시외버스 예매하러 가기</a>`, train: `<a class="btn" href="https://www.korail.com/" target="_blank" rel="noopener">열차 예매하러 가기</a>` };
-  const lastK = kindOf(p.last), have = new Set(p.ok.map(kindOf));
-  const btns = [lastK, ...["bus", "sub", "train"].filter(k => k !== lastK && have.has(k))].filter(k => BTN[k]).map((k, i) => BTN[k].replace('class="btn"', i ? 'class="btn alt"' : 'class="btn float"')).join("");
+  let h = `<section class="tray todo" aria-label="막차"><h2 class="cap">막차 <span>${kindName(p.last)} ${fareOf(p.last)}</span></h2><div class="in"><p><b>${Logic.clock(p.last.dep)}</b>${esc(p.last.from)}${day(p.last.dep)}</p><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M12 5l5 5-5 5"/></svg><p><b>${Logic.clock(a)}</b>${esc(p.last.to ?? place.name)}${day(a)}</p></div></section>
+    <section class="card"><h2 class="go">${esc(place.name)}까지 가는 순서</h2><ol class="steps main">${stepsHTML(place, ctx, p.leaveBy, p.last)}</ol>${notes.map(n => `<p class="note">${n}</p>`).join("")}</section>`;
+  const btns = carBtns([p.last, ...["bus", "sub", "train"].map(k => p.ok.find(b => kindOf(b) === k))]);
   h += `<details class="card" id="more"${st.more ? " open" : ""}><summary>다른 차와 비교하기 (탈 수 있는 차 ${p.ok.length}대)</summary>
       ${p.best === p.last ? "" : `<h3>더 빨리 도착하는 차: ${fmt(seat(p.bestBy))}까지 일어나면 ${fmt(p.best.dep + p.best.mins)} 도착</h3><ol class="steps">${stepsHTML(place, ctx, p.bestBy, p.best)}</ol>`}
       <h3>모두 보기</h3><ul>${p.ok.map(b => `<li>${busLine(b, place)}<br><b>${fmt(seat(b.leave))}까지 일어나기</b></li>`).join("")}</ul></details>`;
-  return [top, h + (btns && check + btns) + gapNote(place) + `</div>`];
+  return [top, h + (btns && check + btns) + srcBtn() + gapNote(place)];
 }
 resultEl.addEventListener("toggle", e => { if (e.target.id === "more") st.more = e.target.open; }, true);   // 종료 시각을 바꿔 다시 그려도 펼친 채로 둔다
 
@@ -671,7 +671,6 @@ function openLink() {
 
 function render() {
   const show = showOf();
-  srcLink.parentElement.hidden = true;
   if (!show) {
     plan = wake = null; closed = false;
     rHead.innerHTML = rBody.innerHTML = "";
@@ -690,9 +689,8 @@ function render() {
   endInput.value = st.end;
   endHelp.textContent = (dt.start == null
     ? "시작 시각이 확인되지 않아 22:00으로 잡았어요."
-    : `공연 길이는 ${lenOf(show) === show.run ? "등록된 " : ""}${hm(lenOf(show))}으로 잡았어요.`) + ` 퇴장\u00a0${ex.text}은 따로 더해요. 다르면 다이얼을 돌려 맞추세요.`;
+    : `공연 길이는 ${lenOf(show) === show.run ? "등록된 " : ""}${hm(lenOf(show))}으로 잡았어요.`) + ` 다르면 다이얼을 돌려 맞추세요.`;
   endInput.setAttribute("aria-valuetext", fmt(st.end));
-  srcLink.href = show.src; srcLink.parentElement.hidden = !show.src;
   barEl.hidden = !plan;
   if (plan) barEl.innerHTML = plan.last ? `<span class="sr">${esc(place.name)} 막차 ${fmt(plan.last.dep)}, </span><b><i>${fmt(seat(plan.leaveBy))}</i>까지 일어나기</b>` : `<b>${plan.endBy == null ? "" : `<i>${fmt(plan.endBy)}</i>까지 일어나기`}</b>`;
   [rHead.innerHTML, rBody.innerHTML] = closed ? ["", closedHTML(show, dt, venue)] : plan ? resultHTML(place, plan, ctx, dt, other) : ["", ""];
