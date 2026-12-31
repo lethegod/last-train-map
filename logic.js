@@ -14,19 +14,22 @@
   const LINE1 = ["청량리", "서울", "용산", "영등포", "수원"];
   const METRO = { "강원 춘천": ["경춘선", "춘천", ["청량리", "상봉"]], "충남 천안": ["1호선", "천안", LINE1], "충남 아산": ["1호선", "온양온천", LINE1] };
   // 공휴일(지하철 일·공휴일 시각표를 쓰고, 결과에 버스·열차 시각 확인 안내를 붙인다).
-  // 출처: 우주항공청 2027년 월력요항(2026-06-29 발표). 2027 설 연휴 2/6~2/8, 설날 2/7(일), 대체공휴일 2/9(화).
-  // 2026-12-25(성탄절), 2027-01-01(신정), 2027-03-01(삼일절)도 같은 출처.
-  const HOLIDAYS = new Set(["2026-12-25", "2027-01-01", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-03-01"]);
+  // 출처: 한국천문연구원 2027년 달력 자료(astro.kasi.re.kr/kor/life/post/calendarData?year=2027, 2026-12-31 확인). 해가 바뀌면 목록과 HOLIDAYS_TO, FEAST를 늘린다
+  const HOLIDAYS_TO = "2027-12-31";
+  const HOLIDAYS = new Set(["2026-12-25", "2027-01-01", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-03-01", "2027-05-01", "2027-05-03", "2027-05-05", "2027-05-13",
+    "2027-06-06", "2027-07-17", "2027-07-19", "2027-08-15", "2027-08-16", "2027-09-14", "2027-09-15", "2027-09-16", "2027-10-03", "2027-10-04", "2027-10-09", "2027-10-11", "2027-12-25", "2027-12-27"]);
 
-  // 막차를 계산하는 마지막 날. 뒤 날짜는 공연 정보만 보인다(시간표가 1월 기준이라 설 연휴·개편 뒤에는 틀릴 수 있음). 새 시간표를 받으면 늦춘다
-  const CALC_TO = "2027-01-31";
-  const canCalc = date => date <= CALC_TO;
+  // 막차를 계산하는 마지막 날 = 고속버스 시간표의 마지막 날 + 6주. 뒤 날짜는 공연 정보만 보인다. 새 시간표를 받으면 저절로 늦춰진다
+  // 명절 연휴는 버스·열차가 평소 시간표와 달라 계산하지 않는다
+  const AHEAD = 42, FEAST = new Set(["2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-09-14", "2027-09-15", "2027-09-16"]);
+  const calcTo = TT => new Date(Date.parse(TT.to + "T00:00:00Z") + AHEAD * 864e5).toISOString().slice(0, 10);
+  const canCalc = (date, TT) => date <= calcTo(TT) && !FEAST.has(date);
 
-  // 객석 수로 퇴장 시간(분)을 정한다. 객석 null(킨텍스 빈 홀)은 대형. mins는 계산값, text는 화면 표시
+  // 객석 수로 퇴장 시간(분)을 정한다. 객석 null(모름)은 여유 있게 대형으로 본다. mins는 계산값, text는 화면 표시
   function exitOf(seats) {
     if (seats != null && seats < 3000) return { mins: EXIT.small, text: "10분", label: "소형 공연장" };
     if (seats != null && seats >= 10000) return { mins: EXIT.arena, text: "25~30분", label: "아레나·스타디움급" };
-    return { mins: EXIT.mid, text: "20분", label: "대형 공연장" };
+    return { mins: EXIT.mid, text: "20분", label: seats == null ? "객석 수를 모르는 공연장" : "대형 공연장" };
   }
   const hubOf = from => { const h = HUB[from]; if (!h) throw new Error("모르는 출발지: " + from); return h; };
   // 0 평일, 1 토요일(지하철은 휴일 시각표 기준), 2 일요일·공휴일
@@ -134,6 +137,6 @@
     return { ...place, buses: buses.concat(trains).sort((a, b) => a.dep - b.dep), first: firsts[0] || null };
   };
   const clock = m => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
-  const api = { HUB, EXIT, BOARD, EASY, exitOf, hubOf, dayKind, isHoliday: date => HOLIDAYS.has(date), canCalc, ctxOf, fwd, leaveBy, chain, plan, cityOn, clock };
+  const api = { HUB, EXIT, BOARD, EASY, exitOf, hubOf, dayKind, isHoliday: date => HOLIDAYS.has(date), isFeast: date => FEAST.has(date), HOLIDAYS_TO, calcTo, canCalc, ctxOf, fwd, leaveBy, chain, plan, cityOn, clock };
   if (typeof module !== "undefined") module.exports = api; else g.Logic = api;
 })(this);

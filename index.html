@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>막차 지도 · 공연 끝나고, 집까지</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="description" content="수도권 큰 공연장에서 공연이 끝난 뒤 전국 시·군으로 가는 버스·열차·지하철 귀가 순서를 알려드려요.">
+<meta name="description" content="수도권 공연장에서 공연이 끝난 뒤 전국 시·군으로 가는 버스·열차·지하철 귀가 순서를 알려드려요.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="공연 끝나고, 집까지">
 <meta property="og:description" content="수도권 공연장에서 전국 시·군까지, 막차 시각과 가는 순서">
@@ -185,7 +185,6 @@
   .sent:not(:empty) { padding: 12px 18px; border-radius: 18px; background: var(--ink); color: var(--bg); }
   .foot { color: var(--sub); font-size: 13px; line-height: 1.6; margin: 10px 0 0; }
   .foot a { display: inline-block; padding: 6px 0; }
-  .foot summary { justify-content: flex-start; color: var(--ink); } .foot p { margin: 0; }
   @media (hover: hover) {
     .chip:not([aria-pressed="true"]):hover { color: var(--ink); background: var(--line); } #cityBox .chip:not([aria-pressed="true"]):hover { background: var(--page); }
     .row:hover .tile { transform: scale(1.06); } .round:hover, .mapBtns button:not(:disabled):hover { background: var(--ink); color: var(--bg); }
@@ -291,7 +290,6 @@
     </section>
     <button type="button" id="next" class="btn float"></button>
     <p id="sent" class="sent" role="status"></p>
-    <details class="foot"><summary>시간표 기준과 빠진 것</summary><p>고속버스 시각과 요금은 국토교통부 TAGO 고속버스정보(공공데이터포털)의 2026년 12월 7일~20일 시간표예요. 같은 요일에 두 주 모두 다닌 편만 담아서, 임시편처럼 한 주에만 다닌 편은 빠져 있어요. 시외버스는 국토교통부 TAGO 시외버스정보(공공데이터포털)의 2026년 12월 중하순 시간표예요. 날짜에 따라 다를 수 있어요. 열차는 국토교통부 TAGO 열차정보(공공데이터포털)의 2027년 1월 11일~17일 시간표이며 임시 열차는 반영하지 않았어요. 남은 좌석은 반영하지 않았어요. 퇴장 시간은 가정값이에요. 시외버스는 <span id="subs"></span> 터미널 출발만 있고, 그 밖의 터미널은 빠져 있어요. 걷기·환승 시간은 추정이에요(도로 거리: OSRM). 객석 1,000석 이상 공연장만 담았어요.</p></details>
     <p class="foot">출처: (재)예술경영지원센터 공연예술통합전산망(<a href="https://www.kopis.or.kr" target="_blank" rel="noopener">www.kopis.or.kr</a>), <span id="at"></span> 기준. 국토교통부 TAGO(버스·열차·지하철 시각). 경로 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자(ODbL).</p>
     <p class="foot"><a id="srcLink" href="#" target="_blank" rel="noopener">고른 공연의 예매처</a></p>
   </main>
@@ -316,7 +314,6 @@ const SHOWS = window.SHOWS.map(s => ({ ...s, src: /^https?:\/\//.test(s.src) ? s
 const PL = window.PLACES.list, SIDOS = [...new Set(PL.map(p => p.sido))];
 const Logic = window.Logic, TT = window.TIMETABLE, TR = window.TRAINS || null, ROUTES = window.ROUTES, SUB = window.SUBWAY;
 const DEST_KEY = "last-train-map:dest";   // 마지막에 고른 도착지(시·군 key). 옛 키와 모르는 값은 무시
-const SUBS = [...new Set(Object.values(TT.suburb.days).flatMap(d => d.flatMap(x => x.buses.map(b => b.from))))].join("·");   // 시외버스 자료가 있는 출발지
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches, mapEl = document.getElementById("map"), wrap = document.querySelector(".wrap");
 const VN = { rec: "차", bus: "버스", train: "기차" };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -364,7 +361,7 @@ function drawShows() {
   const all = !on ? [] : (st.today ? TODAYS : SHOWS.filter(s => words.every(w => HAY[s.id].includes(w)))).slice().sort((a, b) => pop(a) - pop(b)), hit = st.allShows ? all : all.slice(0, FIRST);
   wrap.classList.toggle("found", on);
   todayBtn.setAttribute("aria-pressed", String(st.today));
-  document.getElementById("count").textContent = !on ? `수도권 큰 공연장의 공연 ${SHOWS.length}개에서 찾아요` : all.length ? `공연 ${all.length}개` : "찾는 공연이 없어요. 영어 이름이나 공연장으로 검색해 보세요.";
+  document.getElementById("count").textContent = !on ? `수도권 공연장의 공연 ${SHOWS.length}개에서 찾아요` : all.length ? `공연 ${all.length}개` : "찾는 공연이 없어요. 영어 이름이나 공연장으로 검색해 보세요.";
   moreShows.hidden = all.length <= hit.length; moreShows.textContent = `${all.length - hit.length}개 더 보기`;
   showList.innerHTML = hit.map(s => {
     const a = s.dates[0], b = s.dates[s.dates.length - 1].d, day = dateLabel(a.d, a.start).split(/[ ,]/);
@@ -611,7 +608,7 @@ function noCarHTML(place, p, other, near, dt, ctx) {
 // 시간표가 없는 날짜(Logic.canCalc): 공연 정보만 보이고 막차는 계산하지 않는다
 function closedHTML(show, dt, venue) {
   return `<section class="card" aria-label="공연 정보"><h2>공연 정보</h2><p class="bus"><b>${esc(show.title)}</b><br>${esc(venue.name)}<br>${esc(dateLabel(dt.d, dt.start))}</p></section>
-    <p class="note">2월 이후 공연은 아직 막차를 알려드리지 않아요. 지금 있는 버스·열차 시간표가 12월~1월 기준이라 실제와 다를 수 있어요.</p>
+    <p class="note">${Logic.isFeast(dt.d) ? "명절 연휴에는 버스와 열차가 평소와 다르게 다녀서 막차를 알려드리지 않아요. 예매 사이트에서 확인하세요." : `이 날은 아직 막차를 알려드리지 않아요. 지금은 ${md(Logic.calcTo(TT))} 공연까지 알려드리고, 새 시간표가 나오면 뒤 날짜도 열려요.`}</p>
     ${show.src ? `<a class="btn" href="${esc(show.src)}" target="_blank" rel="noopener">공연 예매처 보기</a>` : ""}`;
 }
 // 여유 시간: 공연 당일에는 지금부터, 그 전에는 예상 퇴장 시각부터
@@ -682,7 +679,7 @@ function render() {
   }
   const dt = show.dates[st.date], venue = VENUES[show.venue], place = placeOf(st.dest), ex = Logic.exitOf(venue.seats);
   const ctx = Logic.ctxOf(ROUTES, SUB, show.venue, dt.d);   // 공연장 → 허브 경로와 지하철 시각표(요일 종류)
-  closed = !Logic.canCalc(dt.d);
+  closed = !Logic.canCalc(dt.d, TT);
   destField.hidden = endField.hidden = modeList.hidden = closed;
   plan = place && !closed ? Logic.plan(Logic.cityOn(place, dt.d, TT, TR, st.mode, SUB), st.end, ex.mins, ctx) : null;
   // 고른 수단에 막차가 없으면 다른 수단으로 가능한지 본다
@@ -1099,7 +1096,7 @@ if (!renderer) noglEl.hidden = false;
   if (key && placeOf(key)) { st.dest = key; st.sido = placeOf(key).sido; cur = cityPoint(key); if (renderer) setCam(camGoal(), true); }
 }
 
-document.getElementById("at").textContent = window.SHOWS_AT; document.getElementById("subs").textContent = SUBS;
+document.getElementById("at").textContent = window.SHOWS_AT;
 drawShows();
 if (SHOWS.length) { if (st.show) drawDates(); drawDest(); render(); dialAt = st.end; if (st.show) showStep(st.dest && !closed ? 3 : 2); mark("replaceState", 0); if (linkMsg) document.getElementById("count").textContent = linkMsg; else if (st.step === 1 && WIDE.matches) qEl.focus(); }
 else document.getElementById("count").textContent = "앞으로 열릴 공연 자료가 없어요. 공연 목록을 갱신해야 해요.";
